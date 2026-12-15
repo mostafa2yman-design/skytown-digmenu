@@ -1,17 +1,171 @@
-(function(){'use strict';
-var root=document.getElementById('managerRoot'),ORDER_KEY='skyown-orders-v1',CONFIG_KEY='skyown-floor-config-v1',SHIFT_KEY='skyown-shifts-v1';
-function esc(s){return String(s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
-function read(key,fallback){try{return JSON.parse(localStorage.getItem(key)||'null')||fallback}catch(e){return fallback}}
-function orders(){return read(ORDER_KEY,[])}
-function render(){var cfg=read(CONFIG_KEY,{}),all=orders(),groups={};all.forEach(function(o){(groups[o.table]||(groups[o.table]=[])).push(o)});var active=Object.keys(groups).filter(function(t){return groups[t].some(function(o){return o.status!=='closed'})}),physical=Number(cfg.tables)||0,limit=Number(cfg.limit)||0,ids=[];for(var n=1;n<=physical;n++)ids.push(String(n).padStart(2,'0'));active.forEach(function(t){if(ids.indexOf(t)<0)ids.push(t)});ids.sort(function(a,b){var na=Number(a),nb=Number(b);return Number.isFinite(na)&&Number.isFinite(nb)?na-nb:a.localeCompare(b)});
-var pending=all.filter(function(o){return o.status==='new'||o.status==='ready'}).reduce(function(n,o){return n+o.items.reduce(function(a,i){return a+i.qty},0)},0);
-var cards=ids.map(function(t){var live=(groups[t]||[]).filter(function(o){return o.status!=='closed'}),hasNew=live.some(function(o){return o.status==='new'}),hasReady=live.some(function(o){return o.status==='ready'}),state=!live.length?'فاضية':hasNew?'فيه طلبات لسه ما طلعت':hasReady?'طلبات جاهزة للتقديم':'الطلبات اتقدمت';return '<article class="floor-table"><header><h2>طاولة '+esc(t)+'</h2><span class="badge '+(!live.length?'done':hasNew?'new':hasReady?'ready':'live')+'">'+state+'</span></header>'+(live.length?live.map(function(o){var status={new:'لسه ما طلعش',ready:'جاهز من المطبخ',served:'اتقدم'}[o.status]||o.status;return '<div class="floor-order"><b>'+esc(o.guest)+'</b><span class="badge '+(o.status==='new'?'new':o.status==='ready'?'ready':'live')+'">'+status+'</span><ul>'+o.items.map(function(i){return '<li>'+i.qty+' × '+esc(i.name)+'</li>'}).join('')+'</ul></div>'}).join(''):'<p class="muted">لا توجد طلبات مفتوحة</p>')+'</article>'}).join('');
-var history=read(SHIFT_KEY,[]).slice().reverse().slice(0,8).map(function(s){return '<article class="shift-entry"><b>'+esc(s.from)+' ← '+esc(s.to)+'</b><time>'+new Date(s.at).toLocaleString('ar-EG')+'</time><p>'+esc(s.notes||'لا توجد ملاحظات')+'</p><small>وقت التسليم: '+esc(String(s.activeTables))+' طاولة مفتوحة · '+esc(String(s.pendingItems))+' صنف لم يخرج</small></article>'}).join('');
-var warning=physical&&limit>physical?'<p class="warning">حد الطاولات المفتوحة أعلى من عدد الطاولات المسجلة.</p>':'';
-root.innerHTML='<header class="top"><img src="'+'assets/brand.png'+'"><div><b>SKYOWN</b><small>كافيه ومطعم ونادي فروسية</small></div><nav><a href="kitchen.html">شاشة المطبخ</a><a href="./?table=01">منيو العميل</a></nav></header><section class="dashhead"><span class="eyebrow">FLOOR OVERVIEW</span><h1>شاشة الإدارة</h1><p>متابعة مباشرة لطاولات الصالة والطلبات وحالة تقديمها.</p></section><section class="manager-stats"><article><span>عدد الطاولات المسجلة</span><b>'+(physical||'غير محدد')+'</b></article><article><span>الطاولات المفتوحة الآن</span><b>'+active.length+'</b></article><article><span>الحد المسموح بفتحه</span><b>'+(limit||'غير محدد')+'</b></article><article><span>أصناف لم تخرج من المطبخ</span><b>'+pending+'</b></article></section><section class="manager-panel"><h2>إعداد الطاولات</h2><p class="muted">سجّل عدد طاولات المكان والحد الأقصى للطاولات المفتوحة في الوقت نفسه.</p><form id="floorConfig" class="inline-form"><label>عدد الطاولات<input name="tables" type="number" min="1" max="200" value="'+(physical||'')+'" required></label><label>حد الطاولات المفتوحة<input name="limit" type="number" min="1" max="200" value="'+(limit||'')+'" required></label><button class="primary">حفظ الإعدادات</button></form>'+warning+'</section><section class="manager-panel"><header class="panel-head"><div><h2>حالة الصالة الآن</h2><p class="muted">يتم تحديث العرض تلقائيًا كل 5 ثوانٍ.</p></div><span class="live-dot">● مباشر</span></header><div class="floor-grid">'+(cards||'<div class="empty">اضبط عدد الطاولات لعرض خريطة الصالة.</div>')+'</div></section><section class="manager-panel"><h2>تسليم الوردية</h2><p class="muted">سجّل الموظفين والملاحظات، مع ملخص الطاولات والأصناف المعلقة وقت التسليم.</p><form id="handover" class="handover-form"><label>تسليم من<input name="from" required maxlength="50" placeholder="اسم الموظف المنصرف"></label><label>استلام إلى<input name="to" required maxlength="50" placeholder="اسم الموظف المستلم"></label><label>ملاحظات الوردية<textarea name="notes" rows="3" maxlength="500" placeholder="طلبات معلقة أو ملاحظات مهمة"></textarea></label><button class="primary">تسجيل تسليم الوردية</button></form><div class="shift-history">'+(history||'<p class="muted">لا يوجد تسليم ورديات مسجل.</p>')+'</div></section>';
-root.querySelector('#floorConfig').onsubmit=function(e){e.preventDefault();var f=new FormData(e.currentTarget);localStorage.setItem(CONFIG_KEY,JSON.stringify({tables:Number(f.get('tables')),limit:Number(f.get('limit'))}));render()};
-root.querySelector('#handover').onsubmit=function(e){e.preventDefault();var f=new FormData(e.currentTarget),list=orders(),opened={};list.filter(function(o){return o.status!=='closed'}).forEach(function(o){opened[o.table]=true});var shifts=read(SHIFT_KEY,[]);shifts.push({from:f.get('from').trim(),to:f.get('to').trim(),notes:f.get('notes').trim(),at:new Date().toISOString(),activeTables:Object.keys(opened).length,pendingItems:list.filter(function(o){return o.status==='new'||o.status==='ready'}).reduce(function(n,o){return n+o.items.reduce(function(a,i){return a+i.qty},0)},0)});localStorage.setItem(SHIFT_KEY,JSON.stringify(shifts));render()}}
-function refreshIfIdle(){if(root.contains(document.activeElement)&&document.activeElement.closest('form'))return;render()}
-render();window.addEventListener('storage',refreshIfIdle);window.setInterval(refreshIfIdle,5000)
+(function () {
+  'use strict';
+
+  var root = document.getElementById('managerRoot');
+  var ORDER_KEY = 'skyown-orders-v1';
+  var CONFIG_KEY = 'skyown-floor-config-v1';
+  var SHIFT_KEY = 'skyown-shifts-v1';
+  var managerFilter = 'open';
+
+  function esc(value) {
+    return String(value).replace(/[&<>"']/g, function (char) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char];
+    });
+  }
+
+  function read(key, fallback) {
+    try { return JSON.parse(localStorage.getItem(key) || 'null') || fallback; }
+    catch (error) { return fallback; }
+  }
+
+  function orders() { return read(ORDER_KEY, []); }
+
+  function render() {
+    var config = read(CONFIG_KEY, {});
+    var allOrders = orders();
+    var groups = {};
+    allOrders.forEach(function (order) {
+      (groups[order.table] || (groups[order.table] = [])).push(order);
+    });
+
+    var activeTables = Object.keys(groups).filter(function (number) {
+      return groups[number].some(function (order) { return order.status !== 'closed'; });
+    });
+    var registered = Number(config.tables) || 0;
+    var limit = Number(config.limit) || 0;
+    var tableNumbers = [];
+    for (var number = 1; number <= registered; number++) {
+      tableNumbers.push(String(number).padStart(2, '0'));
+    }
+    Object.keys(groups).forEach(function (number) {
+      if (tableNumbers.indexOf(number) === -1) tableNumbers.push(number);
+    });
+    tableNumbers.sort(function (a, b) {
+      var na = Number(a), nb = Number(b);
+      return Number.isFinite(na) && Number.isFinite(nb) ? na - nb : a.localeCompare(b);
+    });
+
+    var openNumbers = tableNumbers.filter(function (number) {
+      return activeTables.indexOf(number) !== -1;
+    });
+    var closedNumbers = tableNumbers.filter(function (number) {
+      return activeTables.indexOf(number) === -1;
+    });
+    var shownNumbers = managerFilter === 'open' ? openNumbers :
+      managerFilter === 'closed' ? closedNumbers : tableNumbers;
+    var pendingItems = allOrders.filter(function (order) {
+      return ['new', 'accepted', 'preparing', 'ready'].indexOf(order.status) !== -1;
+    }).reduce(function (sum, order) {
+      return sum + order.items.reduce(function (itemSum, item) { return itemSum + item.qty; }, 0);
+    }, 0);
+
+    var cards = shownNumbers.map(function (number) {
+      var liveOrders = (groups[number] || []).filter(function (order) { return order.status !== 'closed'; });
+      var hasNew = liveOrders.some(function (order) { return order.status === 'new'; });
+      var hasReady = liveOrders.some(function (order) { return order.status === 'ready'; });
+      var state = !liveOrders.length ? 'فاضية' : hasNew ? 'فيه طلبات لسه ما طلعت' :
+        hasReady ? 'طلبات جاهزة للتقديم' : 'الطلبات اتقدمت';
+      var stateClass = !liveOrders.length ? 'done' : hasNew ? 'new' : hasReady ? 'ready' : 'live';
+      var details = liveOrders.map(function (order) {
+        var label = { new: 'لسه ما طلعش', accepted: 'مقبول', preparing: 'قيد التحضير',
+          ready: 'جاهز من المطبخ', served: 'اتقدم' }[order.status] || order.status;
+        var badgeClass = order.status === 'new' ? 'new' : order.status === 'ready' ? 'ready' : 'live';
+        return '<div class="floor-order"><b>' + esc(order.guest) + '</b>' +
+          '<span class="badge ' + badgeClass + '">' + label + '</span><ul>' +
+          order.items.map(function (item) {
+            return '<li>' + item.qty + ' × ' + esc(item.name) + '</li>';
+          }).join('') + '</ul></div>';
+      }).join('');
+      return '<article class="floor-table"><header><h2>طاولة ' + esc(number) + '</h2>' +
+        '<span class="badge ' + stateClass + '">' + state + '</span></header>' +
+        (details || '<p class="muted">لا توجد طلبات مفتوحة</p>') + '</article>';
+    }).join('');
+
+    var shifts = read(SHIFT_KEY, []).slice().reverse().slice(0, 8).map(function (shift) {
+      return '<article class="shift-entry"><b>' + esc(shift.from) + ' ← ' + esc(shift.to) + '</b>' +
+        '<time>' + new Date(shift.at).toLocaleString('ar-EG') + '</time><p>' +
+        esc(shift.notes || 'لا توجد ملاحظات') + '</p><small>وقت التسليم: ' +
+        esc(String(shift.activeTables)) + ' طاولة مفتوحة · ' +
+        esc(String(shift.pendingItems)) + ' صنف لم يخرج</small></article>';
+    }).join('');
+
+    var warning = registered && limit > registered ?
+      '<p class="warning">حد الطاولات المفتوحة أعلى من عدد الطاولات المسجلة.</p>' : '';
+    var filters = '<nav class="table-filters" id="managerFilters" aria-label="فلترة حالة الطاولات">' +
+      [['open', 'مفتوحة', openNumbers.length], ['closed', 'مقفولة', closedNumbers.length],
+        ['all', 'الكل', tableNumbers.length]].map(function (filter) {
+        return '<button type="button" class="filter-chip ' +
+          (managerFilter === filter[0] ? 'selected' : '') + '" data-filter="' + filter[0] +
+          '" aria-pressed="' + (managerFilter === filter[0]) + '">' + filter[1] +
+          ' <b>' + filter[2] + '</b></button>';
+      }).join('') + '</nav>';
+    var empty = registered ? 'لا توجد طاولات مطابقة للفلتر.' :
+      'اضبط عدد الطاولات لعرض خريطة الصالة.';
+
+    root.innerHTML = '<header class="top"><img src="assets/brand.png" alt="SKYOWN">' +
+      '<div><b>SKYOWN</b><small>كافيه ومطعم ونادي فروسية</small></div>' +
+      '<nav><a href="kitchen.html">شاشة المطبخ</a><a href="./?table=01">منيو العميل</a></nav></header>' +
+      '<section class="dashhead"><span class="eyebrow">FLOOR OVERVIEW</span><h1>شاشة الإدارة</h1>' +
+      '<p>متابعة مباشرة لطاولات الصالة والطلبات وحالة تقديمها.</p></section>' +
+      '<section class="manager-stats"><article><span>عدد الطاولات المسجلة</span><b>' +
+      (registered || 'غير محدد') + '</b></article><article><span>الطاولات المفتوحة الآن</span><b>' +
+      activeTables.length + '</b></article><article><span>الحد المسموح بفتحه</span><b>' +
+      (limit || 'غير محدد') + '</b></article><article><span>أصناف لم تخرج من المطبخ</span><b>' +
+      pendingItems + '</b></article></section>' +
+      '<section class="manager-panel"><h2>إعداد الطاولات</h2><p class="muted">سجّل عدد طاولات المكان والحد الأقصى للطاولات المفتوحة في الوقت نفسه.</p>' +
+      '<form id="floorConfig" class="inline-form"><label>عدد الطاولات<input name="tables" type="number" min="1" max="200" value="' +
+      (registered || '') + '" required></label><label>حد الطاولات المفتوحة<input name="limit" type="number" min="1" max="200" value="' +
+      (limit || '') + '" required></label><button class="primary">حفظ الإعدادات</button></form>' + warning + '</section>' +
+      '<section class="manager-panel"><header class="panel-head"><div><h2>حالة الصالة الآن</h2>' +
+      '<p class="muted">يتم تحديث العرض تلقائيًا كل 5 ثوانٍ.</p></div><span class="live-dot">● مباشر</span></header>' +
+      filters + '<div class="floor-grid">' + (cards || '<div class="empty">' + empty + '</div>') +
+      '</div></section><section class="manager-panel"><h2>تسليم الوردية</h2>' +
+      '<p class="muted">سجّل الموظفين والملاحظات، مع ملخص الطاولات والأصناف المعلقة وقت التسليم.</p>' +
+      '<form id="handover" class="handover-form"><label>تسليم من<input name="from" required maxlength="50" placeholder="اسم الموظف المنصرف"></label>' +
+      '<label>استلام إلى<input name="to" required maxlength="50" placeholder="اسم الموظف المستلم"></label>' +
+      '<label>ملاحظات الوردية<textarea name="notes" rows="3" maxlength="500" placeholder="طلبات معلقة أو ملاحظات مهمة"></textarea></label>' +
+      '<button class="primary">تسجيل تسليم الوردية</button></form><div class="shift-history">' +
+      (shifts || '<p class="muted">لا يوجد تسليم ورديات مسجل.</p>') + '</div></section>';
+
+    root.querySelectorAll('#managerFilters [data-filter]').forEach(function (button) {
+      button.onclick = function () { managerFilter = button.dataset.filter; render(); };
+    });
+    root.querySelector('#floorConfig').onsubmit = function (event) {
+      event.preventDefault();
+      var form = new FormData(event.currentTarget);
+      localStorage.setItem(CONFIG_KEY, JSON.stringify({
+        tables: Number(form.get('tables')), limit: Number(form.get('limit'))
+      }));
+      render();
+    };
+    root.querySelector('#handover').onsubmit = function (event) {
+      event.preventDefault();
+      var form = new FormData(event.currentTarget), currentOrders = orders(), opened = {};
+      currentOrders.filter(function (order) { return order.status !== 'closed'; }).forEach(function (order) {
+        opened[order.table] = true;
+      });
+      var records = read(SHIFT_KEY, []);
+      records.push({
+        from: form.get('from').trim(), to: form.get('to').trim(), notes: form.get('notes').trim(),
+        at: new Date().toISOString(), activeTables: Object.keys(opened).length,
+        pendingItems: currentOrders.filter(function (order) {
+          return ['new', 'accepted', 'preparing', 'ready'].indexOf(order.status) !== -1;
+        }).reduce(function (sum, order) {
+          return sum + order.items.reduce(function (itemSum, item) { return itemSum + item.qty; }, 0);
+        }, 0)
+      });
+      localStorage.setItem(SHIFT_KEY, JSON.stringify(records));
+      render();
+    };
+  }
+
+  function refreshIfIdle() {
+    if (root.contains(document.activeElement) && document.activeElement.closest('form')) return;
+    render();
+  }
+
+  render();
+  window.addEventListener('storage', refreshIfIdle);
+  window.setInterval(refreshIfIdle, 5000);
 }());
 
