@@ -60,10 +60,12 @@
     }, 0);
 
     var cards = shownNumbers.map(function (number) {
-      var liveOrders = (groups[number] || []).filter(function (order) { return order.status !== 'closed'; });
+      var tableOrders = groups[number] || [];
+      var liveOrders = tableOrders.filter(function (order) { return order.status !== 'closed'; });
+      var archivedOrders = tableOrders.filter(function (order) { return order.status === 'closed'; });
       var hasNew = liveOrders.some(function (order) { return order.status === 'new'; });
       var hasReady = liveOrders.some(function (order) { return order.status === 'ready'; });
-      var state = !liveOrders.length ? 'فاضية' : hasNew ? 'فيه طلبات لسه ما طلعت' :
+      var state = !liveOrders.length ? (archivedOrders.length ? 'مقفولة · محفوظة' : 'فاضية') : hasNew ? 'فيه طلبات لسه ما طلعت' :
         hasReady ? 'طلبات جاهزة للتقديم' : 'الطلبات اتقدمت';
       var stateClass = !liveOrders.length ? 'done' : hasNew ? 'new' : hasReady ? 'ready' : 'live';
       var details = liveOrders.map(function (order) {
@@ -76,9 +78,16 @@
             return '<li>' + item.qty + ' × ' + esc(item.name) + '</li>';
           }).join('') + '</ul></div>';
       }).join('');
+      var archive = archivedOrders.length ? '<details class="floor-archive"><summary>جلسات مغلقة محفوظة (' + archivedOrders.length + ' طلب)</summary>' +
+        archivedOrders.map(function (order) {
+          return '<div class="floor-order archived-order"><b>' + esc(order.guest) + '</b>' +
+            '<span class="badge done">مغلقة</span><small>' + new Date(order.created).toLocaleString('ar-EG', { dateStyle: 'short', timeStyle: 'short' }) + '</small><ul>' +
+            order.items.map(function (item) { return '<li>' + item.qty + ' × ' + esc(item.name) + ' · ' + (item.qty * item.price) + ' ج.م</li>'; }).join('') +
+            '</ul><b class="archive-total">الإجمالي: ' + order.items.reduce(function (sum, item) { return sum + item.qty * item.price; }, 0) + ' ج.م</b></div>';
+        }).join('') + '</details>' : '';
       return '<article class="floor-table"><header><h2>طاولة ' + esc(number) + '</h2>' +
         '<span class="badge ' + stateClass + '">' + state + '</span></header>' +
-        (details || '<p class="muted">لا توجد طلبات مفتوحة</p>') + '</article>';
+        (details || (!archivedOrders.length ? '<p class="muted">لا توجد طلبات مفتوحة</p>' : '')) + archive + '</article>';
     }).join('');
 
     var shifts = read(SHIFT_KEY, []).slice().reverse().slice(0, 8).map(function (shift) {
@@ -184,4 +193,3 @@
   window.addEventListener('storage', refreshIfIdle);
   window.setInterval(refreshIfIdle, 5000);
 }());
-
