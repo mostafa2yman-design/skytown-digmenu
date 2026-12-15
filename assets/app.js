@@ -9,11 +9,12 @@ function all(){try{return JSON.parse(localStorage.getItem(key)||'[]')}catch(e){r
 function save(x){localStorage.setItem(key,JSON.stringify(x));window.dispatchEvent(new Event('skyown-update'))}
 function frame(content,admin){root.innerHTML='<main class="app"><header class="top"><img src="assets/brand.png" alt="SKYOWN"><div><b>SKYOWN</b><small>كافيه ومطعم ونادي فروسية</small></div><nav><a href="'+(admin?'./?table='+encodeURIComponent(table):'kitchen.html')+'">'+(admin?'المنيو':'شاشة المطبخ')+'</a><a href="manager.html">شاشة الإدارة</a></nav></header>'+content+'</main>'}
 function orderSessionId(order){return order.sessionId||'legacy-'+order.table}
-function activeSessionId(number){var open=all().filter(function(order){return String(order.table)===String(number)&&order.status!=='closed'});return open.length?orderSessionId(open[open.length-1]):null}
-function enter(){frame('<section class="welcome"><span class="eyebrow">SKY TOWN · DIGITAL MENU</span><h1>أهلاً بيكم في Sky Town</h1><p>اكتب رقم الطاولة واسمك لبدء الطلب.</p><form id="join"><label>رقم الطاولة<input name="table" required maxlength="8" value="'+esc(table)+'" placeholder="مثال: 01"></label><label>اسمك<input name="name" required maxlength="35" placeholder="مثال: مريم"></label><button class="primary">الدخول</button></form></section>');root.querySelector('#join').onsubmit=function(e){e.preventDefault();var f=new FormData(e.currentTarget);table=f.get('table').trim();sessionKey='skyown-guest-'+table;session={table:table,name:f.get('name').trim(),cart:[],sessionId:activeSessionId(table)||('S'+Date.now().toString(36)+Math.random().toString(36).slice(2,6))};sessionStorage.setItem(sessionKey,JSON.stringify(session));customer()}}
+function activeSessionId(number){var open=all().filter(function(order){return String(order.table)===String(number)&&order.status!=='closed'});if(open.length)return orderSessionId(open[open.length-1]);var storageKey='skyown-active-session-'+number,cached=localStorage.getItem(storageKey);if(cached){var previous=all().filter(function(order){return String(order.table)===String(number)&&orderSessionId(order)===cached});if(!previous.length||previous.some(function(order){return order.status!=='closed'}))return cached;localStorage.removeItem(storageKey)}return null}
+function beginSession(number){var id=activeSessionId(number)||('S'+Date.now().toString(36)+Math.random().toString(36).slice(2,6));localStorage.setItem('skyown-active-session-'+number,id);return id}
+function enter(){frame('<section class="welcome"><span class="eyebrow">SKY TOWN · DIGITAL MENU</span><h1>أهلاً بيكم في Sky Town</h1><p>اكتب رقم الطاولة واسمك لبدء الطلب.</p><form id="join"><label>رقم الطاولة<input name="table" required maxlength="8" value="'+esc(table)+'" placeholder="مثال: 01"></label><label>اسمك<input name="name" required maxlength="35" placeholder="مثال: مريم"></label><button class="primary">الدخول</button></form></section>');root.querySelector('#join').onsubmit=function(e){e.preventDefault();var f=new FormData(e.currentTarget);table=f.get('table').trim();sessionKey='skyown-guest-'+table;session={table:table,name:f.get('name').trim(),cart:[],sessionId:beginSession(table)};sessionStorage.setItem(sessionKey,JSON.stringify(session));customer()}}
 function customer(){
 if(!session){enter();return}
-if(!session.sessionId){session.sessionId=activeSessionId(table)||('S'+Date.now().toString(36)+Math.random().toString(36).slice(2,6));session.cart=session.cart||[]}
+if(!session.sessionId){session.sessionId=beginSession(table);session.cart=session.cart||[]}
 var sections=data.sections;
 var chips=sections.map(function(section){return '<a href="#s-'+esc(section.id)+'">'+esc(section.ar)+'</a>'}).join('');
 var body=sections.map(function(section){
@@ -44,9 +45,10 @@ var filters='<nav class="table-filters" aria-label="فلترة حالة الطا
 frame('<section class="dashhead"><span class="eyebrow">LIVE SERVICE</span><h1>شاشة إدارة الطلبات</h1><p>طلبات العملاء مجمعة حسب الطاولة، مع اسم صاحب كل طلب.</p></section>'+filters+'<div class="tickets">'+(content||'<section class="empty">'+empty+'</section>')+'</div>',true);
 root.querySelectorAll('[data-filter]').forEach(function(b){b.onclick=function(){kitchenFilter=b.dataset.filter;render()}});
 root.querySelectorAll('.order button').forEach(function(b){b.onclick=function(){var a=all();a.forEach(function(o){if(o.id===b.dataset.id)o.status=b.dataset.action});save(a)}});
-root.querySelectorAll('.close').forEach(function(b){b.onclick=function(){var a=all();a.forEach(function(o){if(String(o.table)===b.dataset.table&&orderSessionId(o)===b.dataset.session)o.status='closed'});save(a)}})
+root.querySelectorAll('.close').forEach(function(b){b.onclick=function(){var a=all();a.forEach(function(o){if(String(o.table)===b.dataset.table&&orderSessionId(o)===b.dataset.session)o.status='closed'});var activeKey='skyown-active-session-'+b.dataset.table;if(localStorage.getItem(activeKey)===b.dataset.session)localStorage.removeItem(activeKey);save(a)}})
 }
 render();window.addEventListener('storage',render);window.addEventListener('skyown-update',render);setInterval(render,5000)
 }
 if(kitchen)dashboard();else customer();
 }());
+
