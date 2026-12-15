@@ -1,148 +1,20 @@
-/* SKYOWN digital menu - dependency-free renderer.
-   Data comes from data/menu.js (window.SKYOWN_MENU). */
-(function () {
-  'use strict';
-
-  var data = window.SKYOWN_MENU;
-  if (!data) { return; }
-
-  var sections = data.sections;
-  var total = sections.reduce(function (n, s) { return n + s.items.length; }, 0);
-  var subtitles = { bar: 'BAR MENU', kitchen: 'KITCHEN MENU' };
-  var arabic = { bar: 'البار', kitchen: 'المطبخ' };
-  var PHOTO_DIR = 'assets/photos/';
-
-  function esc(value) {
-    return String(value).replace(/[&<>"']/g, function (c) {
-      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
-    });
-  }
-
-  function photo(key) {
-    var map = window.SKYOWN_PHOTOS || {};
-    return map[key] || (PHOTO_DIR + key + (key === 'brand' ? '.png' : '.jpg'));
-  }
-
-  var chips = sections.map(function (s) {
-    var label = s.ar === 'إضافات' ? s.ar + ' · ' + arabic[s.group] : s.ar;
-    return '<button type="button" data-to="' + esc(s.id) + '">' + esc(label) + '</button>';
-  }).join('');
-
-  var body = '';
-  sections.forEach(function (s, i) {
-    if (i === 0 || sections[i - 1].group !== s.group) {
-      body += '<div class="sky-group">' + esc(arabic[s.group]) +
-        ' <bdi lang="en">' + esc(subtitles[s.group]) + '</bdi></div>';
-    }
-
-    var head = s.hero
-      ? '<header class="sky-sec-head sky-photo"><img src="' + esc(photo(s.hero)) + '" alt="" loading="' +
-        (i === 0 ? 'eager' : 'lazy') + '" decoding="async"><div><h2>' + esc(s.ar) +
-        '</h2><span lang="en" dir="ltr">' + esc(s.en) + '</span></div></header>'
-      : '<header class="sky-sec-head"><div><h2>' + esc(s.ar) +
-        '</h2><span lang="en" dir="ltr">' + esc(s.en) + '</span></div></header>';
-
-    var rows = s.items.map(function (item, idx) {
-      var ar = item[0], en = item[1], price = item[2], sub = item[3], desc = item[4];
-      var prev = s.items[idx - 1];
-      var out = '';
-      if (sub && sub !== (prev ? prev[3] : undefined)) {
-        out += '<li class="sky-sub"><span>فرابيه <bdi lang="en">' + esc(sub) + '</bdi></span></li>';
-      }
-      out += '<li class="sky-row"><div class="sky-names"><strong>' + esc(ar) +
-        '</strong><span lang="en" dir="ltr">' + esc(en) + '</span>' +
-        (desc ? '<small>' + esc(desc) + '</small>' : '') +
-        '</div><bdi class="sky-price">' + esc(price) + ' <small>EGP</small></bdi></li>';
-      return out;
-    }).join('');
-
-    body += '<section class="sky-section" id="menu-' + esc(s.id) + '">' + head +
-      '<ul class="sky-rows">' + rows + '</ul>' +
-      (s.note ? '<p class="sky-note">' + esc(s.note) + '</p>' : '') + '</section>';
-  });
-
-  document.getElementById('root').innerHTML =
-    '<div class="sky-menu">' +
-      '<header class="sky-head">' +
-        '<div class="sky-brand"><img src="' + photo('brand') + '" alt="SKYOWN"></div>' +
-        '<p>' + esc(data.brand.tagline_ar) + '</p>' +
-        '<nav class="sky-chips" aria-label="أقسام المنيو">' + chips + '</nav>' +
-      '</header>' +
-      '<div class="sky-scroll" tabindex="0" aria-label="قائمة الطعام والمشروبات">' +
-        '<div class="sky-cover"><img src="' + photo('brand') + '" alt="">' +
-          '<h1>منيو <bdi>SKYOWN</bdi></h1>' +
-          '<p lang="en" dir="ltr">' + esc(data.brand.tagline_en) + '</p>' +
-          '<span>' + total + ' صنف · الأسعار بالجنيه المصري</span></div>' +
-        '<div class="sky-main">' + body + '</div>' +
-        '<footer class="sky-footer">صور الأطباق والمشروبات من منيو سكاي تاون.</footer>' +
-      '</div>' +
-    '</div>';
-
-  var menu = document.querySelector('.sky-menu');
-  var scroller = document.querySelector('.sky-scroll');
-  var strip = document.querySelector('.sky-chips');
-  var buttons = {};
-  var positions = {};
-  var active = sections[0].id;
-  var moving = false;
-  var timer;
-
-  Array.prototype.forEach.call(strip.querySelectorAll('button'), function (b) {
-    buttons[b.getAttribute('data-to')] = b;
-  });
-  sections.forEach(function (s) { positions[s.id] = document.getElementById('menu-' + s.id); });
-
-  function size() {
-    var h = window.innerHeight || document.documentElement.clientHeight || 690;
-    menu.style.setProperty('--sky-height', Math.max(545, h) + 'px');
-  }
-
-  function renderActive() {
-    Object.keys(buttons).forEach(function (key) {
-      if (key === active) { buttons[key].setAttribute('aria-current', 'true'); }
-      else { buttons[key].removeAttribute('aria-current'); }
-    });
-    var el = buttons[active];
-    if (!el) { return; }
-    var box = strip.getBoundingClientRect();
-    var chip = el.getBoundingClientRect();
-    if (chip.left < box.left || chip.right > box.right) {
-      strip.scrollBy({ left: chip.left + chip.width / 2 - box.left - box.width / 2, behavior: 'smooth' });
-    }
-  }
-
-  function go(id) {
-    var el = positions[id];
-    if (!el) { return; }
-    moving = true;
-    active = id;
-    renderActive();
-    scroller.scrollTo({
-      top: scroller.scrollTop + el.getBoundingClientRect().top - scroller.getBoundingClientRect().top - 10,
-      behavior: 'auto'
-    });
-    window.clearTimeout(timer);
-    timer = window.setTimeout(function () { moving = false; }, 100);
-  }
-
-  function track() {
-    if (moving) { return; }
-    var top = scroller.getBoundingClientRect().top;
-    var id = sections[0].id;
-    sections.forEach(function (s) {
-      var el = positions[s.id];
-      if (el && el.getBoundingClientRect().top <= top + 28) { id = s.id; }
-    });
-    if (id !== active) { active = id; renderActive(); }
-  }
-
-  strip.addEventListener('click', function (event) {
-    var button = event.target.closest('button[data-to]');
-    if (button) { go(button.getAttribute('data-to')); }
-  });
-  scroller.addEventListener('scroll', track, { passive: true });
-  window.addEventListener('resize', size);
-
-  size();
-  renderActive();
+(function(){'use strict';
+var data=window.SKYOWN_MENU, root=document.getElementById('root');if(!data)return;
+var table=new URLSearchParams(location.search).get('table')||'01', kitchen=location.pathname.toLowerCase().endsWith('kitchen.html');
+var key='skyown-orders-v1', sessionKey='skyown-guest-'+table, session=JSON.parse(sessionStorage.getItem(sessionKey)||'null');
+function esc(s){return String(s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
+function all(){try{return JSON.parse(localStorage.getItem(key)||'[]')}catch(e){return []}}
+function save(x){localStorage.setItem(key,JSON.stringify(x));window.dispatchEvent(new Event('skyown-update'))}
+function frame(content,admin){var logo=(window.SKYOWN_PHOTOS||{}).brand||'';root.innerHTML='<main class="app"><header class="top">'+(logo?'<img src="'+logo+'">':'')+'<div><b>SKYOWN</b><small>كافيه ومطعم ونادي فروسية</small></div><a href="'+(admin?'./?table='+encodeURIComponent(table):'kitchen.html')+'">'+(admin?'المنيو':'شاشة المطبخ')+'</a></header>'+content+'</main>'}
+function enter(){frame('<section class="welcome"><span class="eyebrow">SKY TOWN · DIGITAL MENU</span><h1>أهلاً بيكم في Sky Town</h1><p>منيو الطاولة رقم <b>'+esc(table)+'</b>. اكتب اسمك عشان نعرف طلبك.</p><form id="join"><label>اسمك<input name="name" required maxlength="35" placeholder="مثال: مريم"></label><label>عدد أفراد الطاولة<input name="count" type="number" min="1" max="30" value="2" required></label><button class="primary">افتح المنيو</button></form></section>');root.querySelector('#join').onsubmit=function(e){e.preventDefault();var f=new FormData(e.currentTarget);session={table:table,name:f.get('name').trim(),count:+f.get('count'),cart:[]};sessionStorage.setItem(sessionKey,JSON.stringify(session));customer()}}
+function customer(){if(!session){enter();return}var sections=data.sections, chips=sections.map(function(s){return '<a href="#s-'+esc(s.id)+'">'+esc(s.ar)+'</a>'}).join('');var body=sections.map(function(s){return '<section class="category" id="s-'+esc(s.id)+'"><h2>'+esc(s.ar)+' <small>'+esc(s.en)+'</small></h2>'+s.items.map(function(i){var id=s.id+'-'+i[0]+'-'+i[2];return '<article class="item"><div><b>'+esc(i[0])+'</b><small>'+esc(i[1])+'</small>'+(i[4]?'<small>'+esc(i[4])+'</small>':'')+'</div><strong>'+i[2]+' ج.م</strong><button class="add" data-name="'+esc(i[0])+'" data-id="'+esc(id)+'" data-price="'+i[2]+'">+</button></article>'}).join('')+'</section>'}).join('');
+frame('<div class="greeting"><span>طاولة '+esc(table)+' · '+esc(session.name)+'</span><b>ضيف '+esc(session.name)+'</b></div><nav class="cats">'+chips+'</nav><div class="menu">'+body+'</div><aside class="cartbar"><span id="sum">السلة فاضية</span><button class="primary" id="send">إرسال الطلب للمطبخ</button></aside>');
+function paint(){sessionStorage.setItem(sessionKey,JSON.stringify(session));var n=session.cart.reduce(function(a,i){return a+i.qty},0),sum=session.cart.reduce(function(a,i){return a+i.price*i.qty},0);root.querySelector('#sum').textContent=n? n+' أصناف · '+sum+' ج.م':'السلة فاضية'}
+root.querySelectorAll('.add').forEach(function(b){b.onclick=function(){var x=session.cart.find(function(i){return i.id===b.dataset.id});if(x)x.qty++;else session.cart.push({id:b.dataset.id,name:b.dataset.name,price:+b.dataset.price,qty:1});paint()}});
+root.querySelector('#send').onclick=function(){if(!session.cart.length)return alert('ضيف صنف للسلة الأول');var orders=all(),now=new Date().toISOString();orders.push({id:'O'+Date.now().toString().slice(-7),table:table,guest:session.name,count:session.count,items:session.cart.map(function(i){return Object.assign({},i)}),status:'new',created:now});save(orders);session.cart=[];paint();alert('طلبك وصل للمطبخ باسم '+session.name)};
+var existing=all().filter(function(o){return o.table===table});if(existing.length&&existing.every(function(o){return o.status==='closed'}))root.querySelector('.cartbar').insertAdjacentHTML('beforebegin','<section class="finish"><b>الحساب اتقفل، شكرًا لزيارتكم!</b><p>يسعدنا تقييم تجربتكم على Google Maps.</p><a target="_blank" rel="noopener" href="https://www.google.com/maps/search/?api=1&query=Sky+Town+Egypt">قيّم تجربتك</a></section>')
+}
+function dashboard(){function render(){var orders=all(),tables={};orders.forEach(function(o){(tables[o.table]||(tables[o.table]=[])).push(o)});var content=Object.keys(tables).sort().map(function(t){var list=tables[t],closed=list.every(function(o){return o.status==='closed'}),total=list.reduce(function(a,o){return a+o.items.reduce(function(b,i){return b+i.price*i.qty},0)},0);return '<section class="ticket"><header><div><span class="eyebrow">TABLE</span><h2>طاولة '+esc(t)+'</h2></div><b class="badge '+(closed?'done':'live')+'">'+(closed?'مقفولة':'مفتوحة')+'</b></header>'+list.map(function(o){return '<div class="order"><h3>'+esc(o.guest)+' <small>· '+new Date(o.created).toLocaleTimeString('ar-EG',{hour:'2-digit',minute:'2-digit'})+'</small><span class="badge '+(o.status==='new'?'new':o.status==='ready'?'ready':'live')+'">'+({new:'جديد',ready:'جاهز',served:'تم التقديم',closed:'تم التقديم'})[o.status]+'</span></h3><ul>'+o.items.map(function(i){return '<li><span>'+i.qty+' × '+esc(i.name)+'</span><b>'+i.qty*i.price+' ج.م</b></li>'}).join('')+'</ul><button data-id="'+esc(o.id)+'" data-action="'+(o.status==='new'?'ready':'served')+'">'+(o.status==='new'?'تأكيد الطلب':'تأكيد التقديم')+'</button></div>'}).join('')+'<footer><strong>إجمالي الطاولة: '+total+' ج.م</strong><button class="primary close" data-table="'+esc(t)+'" '+(closed?'disabled':'')+'>إغلاق الحساب</button></footer></section>'}).join('');frame('<section class="dashhead"><span class="eyebrow">LIVE SERVICE</span><h1>شاشة إدارة الطلبات</h1><p>طلبات العملاء مجمعة حسب الطاولة، مع اسم كل صاحب طلب.</p><label>فتح منيو طاولة <input id="tableNo" value="01" maxlength="8"><a class="primary" id="guestLink">عرض المنيو</a></label></section><div class="tickets">'+(content||'<section class="empty">مفيش طلبات لسه. الطلبات الجديدة هتظهر هنا.</section>')+'</div>',true);root.querySelector('#guestLink').href='./?table='+encodeURIComponent(root.querySelector('#tableNo').value||'01');root.querySelectorAll('.order button').forEach(function(b){b.onclick=function(){var a=all();a.forEach(function(o){if(o.id===b.dataset.id)o.status=b.dataset.action});save(a)}});root.querySelectorAll('.close').forEach(function(b){b.onclick=function(){var a=all();a.forEach(function(o){if(o.table===b.dataset.table)o.status='closed'});save(a)}})}render();window.addEventListener('storage',render);window.addEventListener('skyown-update',render);setInterval(render,5000)}
+if(kitchen)dashboard();else customer();
 }());
+
