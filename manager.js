@@ -78,7 +78,7 @@
             return '<li>' + item.qty + ' × ' + esc(item.name) + '</li>';
           }).join('') + '</ul></div>';
       }).join('');
-      var archive = archivedOrders.length ? '<details class="floor-archive"><summary>جلسات مغلقة محفوظة (' + archivedOrders.length + ' طلب)</summary>' +
+      var archive = archivedOrders.length ? '<details class="floor-archive" open><summary>جلسات مغلقة محفوظة (' + archivedOrders.length + ' طلب)</summary>' +
         archivedOrders.map(function (order) {
           return '<div class="floor-order archived-order"><b>' + esc(order.guest) + '</b>' +
             '<span class="badge done">مغلقة</span><small>' + new Date(order.created).toLocaleString('ar-EG', { dateStyle: 'short', timeStyle: 'short' }) + '</small><ul>' +
