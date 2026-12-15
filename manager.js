@@ -23,9 +23,13 @@
   function render() {
     var config = read(CONFIG_KEY, {});
     var allOrders = orders();
-    var groups = {};
+    var groups = {}, sessions = {};
     allOrders.forEach(function (order) {
-      (groups[order.table] || (groups[order.table] = [])).push(order);
+      var number = String(order.table), sessionId = order.sessionId || 'legacy-' + number;
+      (groups[number] || (groups[number] = [])).push(order);
+      var sessionKey = number + '|' + sessionId;
+      if (!sessions[sessionKey]) sessions[sessionKey] = { table: number, id: sessionId, orders: [] };
+      sessions[sessionKey].orders.push(order);
     });
 
     var activeTables = Object.keys(groups).filter(function (number) {
@@ -45,30 +49,34 @@
       return Number.isFinite(na) && Number.isFinite(nb) ? na - nb : a.localeCompare(b);
     });
 
-    var openNumbers = tableNumbers.filter(function (number) {
-      return activeTables.indexOf(number) !== -1;
+    var sessionKeys = Object.keys(sessions);
+    var openSessions = sessionKeys.filter(function (sessionKey) {
+      return sessions[sessionKey].orders.some(function (order) { return order.status !== 'closed'; });
     });
-    var closedNumbers = tableNumbers.filter(function (number) {
-      return activeTables.indexOf(number) === -1;
+    var closedSessions = sessionKeys.filter(function (sessionKey) {
+      return sessions[sessionKey].orders.every(function (order) { return order.status === 'closed'; });
     });
-    var shownNumbers = managerFilter === 'open' ? openNumbers :
-      managerFilter === 'closed' ? closedNumbers : tableNumbers;
+    var emptyTables = tableNumbers.filter(function (number) { return !groups[number]; });
+    var allCards = sessionKeys.map(function (sessionKey) { return { key: sessionKey, session: sessions[sessionKey] }; })
+      .concat(emptyTables.map(function (number) { return { key: 'empty|' + number, table: number, empty: true }; }));
+    var shownCards = managerFilter === 'open' ? allCards.filter(function (card) { return !card.empty && openSessions.indexOf(card.key) !== -1; }) :
+      managerFilter === 'closed' ? allCards.filter(function (card) { return card.empty || closedSessions.indexOf(card.key) !== -1; }) : allCards;
     var pendingItems = allOrders.filter(function (order) {
       return ['new', 'accepted', 'preparing', 'ready'].indexOf(order.status) !== -1;
     }).reduce(function (sum, order) {
       return sum + order.items.reduce(function (itemSum, item) { return itemSum + item.qty; }, 0);
     }, 0);
 
-    var cards = shownNumbers.map(function (number) {
-      var tableOrders = groups[number] || [];
-      var liveOrders = tableOrders.filter(function (order) { return order.status !== 'closed'; });
-      var archivedOrders = tableOrders.filter(function (order) { return order.status === 'closed'; });
-      var hasNew = liveOrders.some(function (order) { return order.status === 'new'; });
-      var hasReady = liveOrders.some(function (order) { return order.status === 'ready'; });
-      var state = !liveOrders.length ? (archivedOrders.length ? 'مقفولة · محفوظة' : 'فاضية') : hasNew ? 'فيه طلبات لسه ما طلعت' :
+    var cards = shownCards.map(function (card) {
+      var number = card.empty ? card.table : card.session.table;
+      var sessionOrders = card.empty ? [] : card.session.orders;
+      var isClosed = !card.empty && sessionOrders.every(function (order) { return order.status === 'closed'; });
+      var hasNew = sessionOrders.some(function (order) { return order.status === 'new'; });
+      var hasReady = sessionOrders.some(function (order) { return order.status === 'ready'; });
+      var state = card.empty ? 'فاضية' : isClosed ? 'الجلسة مقفولة · محفوظة' : hasNew ? 'فيه طلبات لسه ما طلعت' :
         hasReady ? 'طلبات جاهزة للتقديم' : 'الطلبات اتقدمت';
-      var stateClass = !liveOrders.length ? 'done' : hasNew ? 'new' : hasReady ? 'ready' : 'live';
-      var details = liveOrders.map(function (order) {
+      var stateClass = card.empty || isClosed ? 'done' : hasNew ? 'new' : hasReady ? 'ready' : 'live';
+      var details = sessionOrders.map(function (order) {
         var label = { new: 'لسه ما طلعش', accepted: 'مقبول', preparing: 'قيد التحضير',
           ready: 'جاهز من المطبخ', served: 'اتقدم' }[order.status] || order.status;
         var badgeClass = order.status === 'new' ? 'new' : order.status === 'ready' ? 'ready' : 'live';
@@ -78,16 +86,13 @@
             return '<li>' + item.qty + ' × ' + esc(item.name) + '</li>';
           }).join('') + '</ul></div>';
       }).join('');
-      var archive = archivedOrders.length ? '<details class="floor-archive" open><summary>جلسات مغلقة محفوظة (' + archivedOrders.length + ' طلب)</summary>' +
-        archivedOrders.map(function (order) {
-          return '<div class="floor-order archived-order"><b>' + esc(order.guest) + '</b>' +
-            '<span class="badge done">مغلقة</span><small>' + new Date(order.created).toLocaleString('ar-EG', { dateStyle: 'short', timeStyle: 'short' }) + '</small><ul>' +
-            order.items.map(function (item) { return '<li>' + item.qty + ' × ' + esc(item.name) + ' · ' + (item.qty * item.price) + ' ج.م</li>'; }).join('') +
-            '</ul><b class="archive-total">الإجمالي: ' + order.items.reduce(function (sum, item) { return sum + item.qty * item.price; }, 0) + ' ج.م</b></div>';
-        }).join('') + '</details>' : '';
+      var total = sessionOrders.reduce(function (sum, order) {
+        return sum + order.items.reduce(function (orderSum, item) { return orderSum + item.qty * item.price; }, 0);
+      }, 0);
       return '<article class="floor-table"><header><h2>طاولة ' + esc(number) + '</h2>' +
         '<span class="badge ' + stateClass + '">' + state + '</span></header>' +
-        (details || (!archivedOrders.length ? '<p class="muted">لا توجد طلبات مفتوحة</p>' : '')) + archive + '</article>';
+        (!card.empty ? '<p class="muted">جلسة ' + new Date(sessionOrders[0].created).toLocaleString('ar-EG', { dateStyle: 'short', timeStyle: 'short' }) + ' · ' + sessionOrders.length + ' طلبات · الإجمالي ' + total + ' ج.م</p>' : '') +
+        (details || '<p class="muted">لا توجد طلبات مسجلة</p>') + '</article>';
     }).join('');
 
     var shifts = read(SHIFT_KEY, []).slice().reverse().slice(0, 8).map(function (shift) {
@@ -101,14 +106,14 @@
     var warning = registered && limit > registered ?
       '<p class="warning">حد الطاولات المفتوحة أعلى من عدد الطاولات المسجلة.</p>' : '';
     var filters = '<nav class="table-filters" id="managerFilters" aria-label="فلترة حالة الطاولات">' +
-      [['open', 'مفتوحة', openNumbers.length], ['closed', 'مقفولة', closedNumbers.length],
-        ['all', 'الكل', tableNumbers.length]].map(function (filter) {
+      [['open', 'مفتوحة', openSessions.length], ['closed', 'مقفولة', closedSessions.length + emptyTables.length],
+        ['all', 'الكل', allCards.length]].map(function (filter) {
         return '<button type="button" class="filter-chip ' +
           (managerFilter === filter[0] ? 'selected' : '') + '" data-filter="' + filter[0] +
           '" aria-pressed="' + (managerFilter === filter[0]) + '">' + filter[1] +
           ' <b>' + filter[2] + '</b></button>';
       }).join('') + '</nav>';
-    var empty = registered ? 'لا توجد طاولات مطابقة للفلتر.' :
+    var empty = registered ? 'لا توجد طاولات أو جلسات مطابقة للفلتر.' :
       'اضبط عدد الطاولات لعرض خريطة الصالة.';
 
     root.innerHTML = '<header class="top"><img src="assets/brand.png" alt="SKYOWN">' +
