@@ -1,60 +1,35 @@
-# SKYOWN digital menu
+# SKYOWN table ordering prototype
 
-منيو SKYOWN الرقمي: صفحة واحدة تفتح من الموبايل، بدل ملف الـPDF.
+نموذج أولي لتحويل منيو SKYOWN إلى تجربة طلبات من الطاولة. الواجهة عربية RTL وتعيد استخدام بيانات الأصناف والأسعار الموجودة في `data/menu.js`.
 
-A single-page, mobile-first digital menu for **SKYOWN — Cafe & Restaurant & Horse Club And Kids Area**.
-Arabic first and RTL, English secondary, prices in EGP exactly as printed on the printed menu.
+## التشغيل
 
-The published version lives at <https://files.instinct.com/wqhu2liygr7l-skyown>. This repo is the
-same menu as plain static files: no build step, no dependencies, no external fonts or CDNs.
-
-## What is in here
-
-```
-index.html                  the page (Arabic, RTL)
-assets/style.css            all styling, including the brand palette
-assets/app.js               renders the menu and drives the sticky category strip
-data/menu.js                the menu itself: 31 sections, 279 priced items (window.SKYOWN_MENU)
-assets/photos/              29 section photos cropped from the printed menu + the palm logo
-```
-
-`data/menu.js` is the single source of truth for the menu. It is a plain JSON payload assigned to
-`window.SKYOWN_MENU`, which is why the page also works when you open `index.html` straight from
-disk (no server, no `fetch`).
-
-## Run it
-
-Open `index.html` in any browser, or serve the folder:
+شغّل خادم ملفات ثابتة من مجلد المشروع:
 
 ```bash
 python3 -m http.server 8000
-# http://localhost:8000
 ```
 
-## Deploy it
+- العميل: `http://localhost:8000/?table=01`
+- المطبخ: `http://localhost:8000/kitchen.html`
 
-The repo is plain static files, so any static host works as-is.
+رمز QR لكل طاولة يفتح رابط العميل مع رقمها، مثل `https://your-domain.example/?table=01`.
 
-## The menu data
+## تدفق النموذج
 
-31 sections in two groups, the same order and wording as the printed menu:
+- يدخل الضيف اسمه وعدد أفراد الطاولة، ثم يتصفح المنيو ويرسل طلبه.
+- شاشة المطبخ تعرض الطلبات مجمعة حسب الطاولة، مع اسم صاحب كل طلب، وتسمح بتأكيده وتسجيل تقديمه وإغلاق الحساب.
+- بعد إغلاق الطاولة تظهر للعميل وصلة بحث Sky Town على Google Maps لترك تقييم.
 
-- **البار / BAR** — 16 sections, 185 items
-- **المطبخ / KITCHEN** — 15 sections, 96 items
+## حدود النسخة الحالية
 
-279 priced items in total. Each item is `[arabic, english, price, subheading?, description?]`.
+هذه واجهة تجريبية فقط. تحفظ الطلبات في `localStorage`، لذلك يمكن مشاركة البيانات بين تبويبات المتصفح نفسه، لكن هاتف العميل لا يرسل طلبه إلى جهاز المطبخ. التشغيل الحقيقي بين أجهزة متعددة يحتاج backend وقاعدة بيانات، وتسجيل دخول للموظفين، ورابط خرائط المطعم الصحيح. الدفع وإصدار إيصال مالي غير مربوطين؛ الإجمالي يحسب أسعار المنيو فقط.
 
-One thing is deliberately not in the build: **Smoked Turkey (printed page 33)**. The printed menu
-leaves its price blank, so it is not listed here rather than shown with a guessed price. Nothing
-else was added, renamed or re-priced.
+## الملفات
 
-Prices are the printed numbers in Egyptian pounds. No rounding, no service charge, no tax line.
+- `index.html` و`assets/app.js`: تجربة العميل.
+- `kitchen.html`: شاشة المطبخ.
+- `assets/style.css`: التنسيق.
+- `data/menu.js`: بيانات أصناف المنيو وأسعارها.
+- `data/photos-*.js` و`assets/photos/`: صور المنيو والهوية.
 
-## Photos
-
-The section photos are crops from the printed menu's own pages. They illustrate sections, not every
-item, and they are not an ingredient list.
-
-## Credits
-
-Menu content, prices, name and photos belong to SKYOWN.
