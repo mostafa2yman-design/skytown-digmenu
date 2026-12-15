@@ -5,4 +5,5 @@
 
 .category{content-visibility:auto;contain-intrinsic-size:auto 480px}
 .table-filters{display:flex;gap:8px;overflow-x:auto;padding:12px 14px;background:#fff;border-bottom:1px solid #e6ebe4}.filter-chip{flex:none;background:#f1f4ef;color:#40574a;border:1px solid #dce5dc;border-radius:999px;padding:8px 14px;font-size:13px}.filter-chip b{display:inline-block;min-width:20px;margin-inline-start:4px;border-radius:20px;background:#fff;padding:1px 5px;font-size:11px}.filter-chip.selected{background:#293a32;border-color:#293a32;color:#fff}.manager-panel .table-filters{margin:10px 0 12px;border:0;border-radius:10px;background:#f5f7f2;padding:8px}.tickets+.table-filters{margin-block:10px}
+.danger-zone{border-color:#e7c5c3}.danger-zone p{font-size:13px;color:#8a514e}.danger-button{background:#8c3432;color:#fff;border:0;border-radius:10px;padding:11px 16px;font:inherit;font-weight:750;cursor:pointer}.danger-button:hover{background:#722927}
 

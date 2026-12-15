@@ -125,7 +125,10 @@
       '<label>استلام إلى<input name="to" required maxlength="50" placeholder="اسم الموظف المستلم"></label>' +
       '<label>ملاحظات الوردية<textarea name="notes" rows="3" maxlength="500" placeholder="طلبات معلقة أو ملاحظات مهمة"></textarea></label>' +
       '<button class="primary">تسجيل تسليم الوردية</button></form><div class="shift-history">' +
-      (shifts || '<p class="muted">لا يوجد تسليم ورديات مسجل.</p>') + '</div></section>';
+      (shifts || '<p class="muted">لا يوجد تسليم ورديات مسجل.</p>') + '</div></section>' +
+      '<section class="manager-panel danger-zone"><h2>مسح بيانات البرنامج</h2>' +
+      '<p>يمسح الطلبات وإعداد الطاولات وسجل الورديات المحفوظة في هذا المتصفح.</p>' +
+      '<button type="button" class="danger-button" id="clearProgramData">مسح بيانات البرنامج</button></section>';
 
     root.querySelectorAll('#managerFilters [data-filter]').forEach(function (button) {
       button.onclick = function () { managerFilter = button.dataset.filter; render(); };
@@ -156,6 +159,19 @@
       });
       localStorage.setItem(SHIFT_KEY, JSON.stringify(records));
       render();
+    };
+    root.querySelector('#clearProgramData').onclick = function () {
+      if (!window.confirm('مسح بيانات البرنامج من هذا المتصفح؟ سيتم حذف الطلبات وإعدادات الطاولات وسجل الورديات، ولا يمكن التراجع عن المسح.')) return;
+      [localStorage, sessionStorage].forEach(function (storage) {
+        var keys = [];
+        for (var index = 0; index < storage.length; index++) {
+          var key = storage.key(index);
+          if (key && key.indexOf('skyown-') === 0) keys.push(key);
+        }
+        keys.forEach(function (key) { storage.removeItem(key); });
+      });
+      render();
+      window.alert('تم مسح بيانات البرنامج من هذا المتصفح.');
     };
   }
 
