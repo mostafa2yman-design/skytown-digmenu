@@ -33,7 +33,7 @@ python3 -m http.server 8000
 
 ## تأسيس قاعدة البيانات
 
-ملفات PostgreSQL الأولية موجودة في `server/db/`: الجداول والعلاقات في `001_schema.sql`، وقواعد حفظ وإغلاق الجلسات في `003_table_session_lifecycle.sql`، وبذرة أقسام المنيو الـ31 والأصناف الـ279 في `002_seed_menu.sql`. ابدأ من [server/db/README.md](server/db/README.md). الملفات لم تُطبّق على قاعدة حية بعد؛ المشروع يحتاج عنوان قاعدة بيانات وسيرفر backend قبل تفعيل استقبال الطلبات.
+ملفات PostgreSQL الأولية موجودة في `server/db/`: الجداول والعلاقات في `001_schema.sql`، وقواعد حفظ وإغلاق الجلسات في `002_table_session_lifecycle.sql`، وبذرة أقسام المنيو الـ31 والأصناف الـ279 في `003_seed_menu.sql`، وصلاحيات Supabase وسياسات RLS في `004_supabase_security.sql`. ابدأ من [server/db/README.md](server/db/README.md)، ولتشغيل قاعدة Supabase راجع [server/db/README-supabase.md](server/db/README-supabase.md). الملفات لم تُطبّق على قاعدة حية بعد؛ المشروع يحتاج عنوان قاعدة بيانات وسيرفر backend قبل تفعيل استقبال الطلبات.
 
 ## الملفات
 

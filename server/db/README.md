@@ -9,11 +9,13 @@
 ```powershell
 $env:DATABASE_URL = "postgresql://USER:PASSWORD@HOST:5432/DATABASE"
 psql "$env:DATABASE_URL" -v ON_ERROR_STOP=1 -f server/db/001_schema.sql
-psql "$env:DATABASE_URL" -v ON_ERROR_STOP=1 -f server/db/003_table_session_lifecycle.sql
-psql "$env:DATABASE_URL" -v ON_ERROR_STOP=1 -f server/db/002_seed_menu.sql
+psql "$env:DATABASE_URL" -v ON_ERROR_STOP=1 -f server/db/002_table_session_lifecycle.sql
+psql "$env:DATABASE_URL" -v ON_ERROR_STOP=1 -f server/db/003_seed_menu.sql
 ```
 
-ملف الجداول ينشئ المطعم والإعدادات اللازمة للطاولات والجلسات والضيوف والأصناف والطلبات وتسليم الورديات. ملف `003_table_session_lifecycle.sql` يحفظ كل جلسة مغلقة كسجل مستقل، يمنع فتح الجلسة المغلقة أو تعديل ضيوفها وطلباتها وأصنافها، ويتيح فتح جلسة جديدة للطاولة نفسها. يعرض `table_session_overview` كل جلسة على حدة، بما فيها الجلسات المغلقة، للربط مع شاشة الإدارة. ملف البذرة يضيف أقسام المنيو الـ31 والأصناف الـ279 من `data/menu.js` بأسعارها الحالية. يمكن تشغيل ملف البذرة مرة أخرى لتحديث بيانات المنيو بأمان.
+الترتيب مهم: `001` ثم `002` ثم `003`. الملف `004_supabase_security.sql` خاص بـ Supabase (صلاحيات الوصول وسياسات RLS ودوال الضيوف)، وتفاصيله في [README-supabase.md](README-supabase.md).
+
+ملف الجداول ينشئ المطعم والإعدادات اللازمة للطاولات والجلسات والضيوف والأصناف والطلبات وتسليم الورديات. ملف `002_table_session_lifecycle.sql` يحفظ كل جلسة مغلقة كسجل مستقل، يمنع فتح الجلسة المغلقة أو تعديل ضيوفها وطلباتها وأصنافها، ويتيح فتح جلسة جديدة للطاولة نفسها. يعرض `table_session_overview` كل جلسة على حدة، بما فيها الجلسات المغلقة، للربط مع شاشة الإدارة. ملف البذرة `003_seed_menu.sql` يضيف أقسام المنيو الـ31 والأصناف الـ279 من `data/menu.js` بأسعارها الحالية. يمكن تشغيل ملف البذرة مرة أخرى لتحديث بيانات المنيو بأمان.
 
 أرقام الطاولات، وحد الطاولات المفتوحة، وحسابات الموظفين لا تُزرع بقيم افتراضية؛ تُضاف بعد اعتماد بيانات المطعم وربط نظام دخول الموظفين.
 

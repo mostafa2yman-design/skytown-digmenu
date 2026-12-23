@@ -1,5 +1,5 @@
 -- SKYOWN table-session lifecycle safeguards.
--- Apply after 001_schema.sql. This is safe to re-run.
+-- Run after 001_schema.sql and before 003_seed_menu.sql. Safe to re-run.
 
 CREATE INDEX IF NOT EXISTS table_sessions_closed_recent
     ON table_sessions(table_id, closed_at DESC)
@@ -8,6 +8,7 @@ CREATE INDEX IF NOT EXISTS table_sessions_closed_recent
 CREATE OR REPLACE FUNCTION guard_table_session_lifecycle()
 RETURNS trigger
 LANGUAGE plpgsql
+SET search_path = ''
 AS $$
 BEGIN
     IF TG_OP = 'DELETE' THEN
@@ -29,6 +30,7 @@ $$;
 CREATE OR REPLACE FUNCTION guard_guest_session_lifecycle()
 RETURNS trigger
 LANGUAGE plpgsql
+SET search_path = ''
 AS $$
 DECLARE
     checked_session_id uuid;
@@ -39,7 +41,7 @@ BEGIN
     END IF;
 
     checked_session_id := CASE WHEN TG_OP = 'DELETE' THEN OLD.session_id ELSE NEW.session_id END;
-    SELECT closed_at INTO session_close_time FROM table_sessions WHERE id = checked_session_id FOR SHARE;
+    SELECT closed_at INTO session_close_time FROM public.table_sessions WHERE id = checked_session_id FOR SHARE;
     IF session_close_time IS NOT NULL THEN
         RAISE EXCEPTION 'Guests in a closed table session cannot be changed';
     END IF;
@@ -52,6 +54,7 @@ $$;
 CREATE OR REPLACE FUNCTION guard_order_session_lifecycle()
 RETURNS trigger
 LANGUAGE plpgsql
+SET search_path = ''
 AS $$
 DECLARE
     checked_session_id uuid;
@@ -62,7 +65,7 @@ BEGIN
     END IF;
 
     checked_session_id := CASE WHEN TG_OP = 'DELETE' THEN OLD.session_id ELSE NEW.session_id END;
-    SELECT closed_at INTO session_close_time FROM table_sessions WHERE id = checked_session_id FOR SHARE;
+    SELECT closed_at INTO session_close_time FROM public.table_sessions WHERE id = checked_session_id FOR SHARE;
     IF session_close_time IS NOT NULL THEN
         RAISE EXCEPTION 'Orders in a closed table session cannot be changed';
     END IF;
@@ -75,6 +78,7 @@ $$;
 CREATE OR REPLACE FUNCTION guard_order_item_session_lifecycle()
 RETURNS trigger
 LANGUAGE plpgsql
+SET search_path = ''
 AS $$
 DECLARE
     checked_order_id uuid;
@@ -86,8 +90,8 @@ BEGIN
 
     checked_order_id := CASE WHEN TG_OP = 'DELETE' THEN OLD.order_id ELSE NEW.order_id END;
     SELECT ts.closed_at INTO session_close_time
-    FROM orders AS o
-    JOIN table_sessions AS ts ON ts.id = o.session_id
+    FROM public.orders AS o
+    JOIN public.table_sessions AS ts ON ts.id = o.session_id
     WHERE o.id = checked_order_id
     FOR SHARE OF ts;
 
@@ -120,7 +124,9 @@ CREATE TRIGGER order_items_session_lifecycle_guard
     BEFORE INSERT OR UPDATE OR DELETE ON order_items
     FOR EACH ROW EXECUTE FUNCTION guard_order_item_session_lifecycle();
 
-CREATE OR REPLACE VIEW table_session_overview AS
+-- security_invoker makes the view respect the caller's row security (PostgreSQL 15+).
+DROP VIEW IF EXISTS table_session_overview;
+CREATE VIEW table_session_overview WITH (security_invoker = true) AS
 SELECT r.id AS restaurant_id,
        t.id AS table_id,
        t.table_number,
