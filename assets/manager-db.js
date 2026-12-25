@@ -32,7 +32,7 @@
 
   function header() {
     return '<header class="top"><img src="assets/brand.png" alt="SKYOWN"><div><b>SKYOWN</b><small>شاشة الإدارة</small></div>' +
-      '<nav><a href="waiter.html">شاشة الويتر</a><a href="kitchen.html">شاشة المطبخ</a></nav></header>';
+      '</header>';
   }
   function noticeHtml() {
     return notice ? '<p class="warning" role="status">' + esc(notice) + '</p>' : '';

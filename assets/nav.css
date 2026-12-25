@@ -1,0 +1,52 @@
+/* Staff navigation: the link grid on manager.html and the back button (added by assets/nav.js).
+   Mobile first, 390px. Palette from style.css: #293a32, #f4f4e9, #955a1c, #fff5df. */
+.staff-nav {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 8px;
+  padding: 12px 16px;
+  background: #eef1e9;
+  border-bottom: 1px solid #d5ddd4;
+}
+.staff-nav a {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: 10px 12px;
+  border-radius: 11px;
+  border: 1px solid #c9d4c8;
+  background: #fff;
+  color: #293a32;
+  font-size: 15px;
+  font-weight: 700;
+  text-align: center;
+  text-decoration: none;
+}
+/* The top bar and print toolbar already style their links (style.css, manager-tables.css);
+   the two selectors below are more specific so the button keeps its own dark-on-white look. */
+.back-to-manager,
+.top > .back-to-manager,
+.print-toolbar > .back-to-manager {
+  display: inline-flex;
+  align-items: center;
+  min-height: 40px;
+  margin-inline-start: auto;
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: #fff;
+  color: #293a32;
+  font-size: 14px;
+  font-weight: 700;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.staff-nav a:focus-visible,
+.back-to-manager:focus-visible {
+  outline: 3px solid #955a1c;
+  outline-offset: 2px;
+}
+@media print {
+  .staff-nav,
+  .back-to-manager { display: none !important; }
+}

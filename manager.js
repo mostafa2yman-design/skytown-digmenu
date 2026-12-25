@@ -121,7 +121,7 @@
 
     root.innerHTML = '<header class="top"><img src="assets/brand.png" alt="SKYOWN">' +
       '<div><b>SKYOWN</b><small>كافيه ومطعم ونادي فروسية</small></div>' +
-      '<nav><a href="waiter.html">شاشة الويتر</a><a href="kitchen.html">شاشة المطبخ</a><a href="./?table=01">منيو العميل</a></nav></header>' +
+      '</header>' +
       '<section class="dashhead"><span class="eyebrow">FLOOR OVERVIEW</span><h1>شاشة الإدارة</h1>' +
       '<p>متابعة مباشرة لطاولات الصالة والطلبات وحالة تقديمها.</p></section>' +
       '<section class="manager-stats"><article><span>عدد الطاولات المسجلة</span><b>' +
