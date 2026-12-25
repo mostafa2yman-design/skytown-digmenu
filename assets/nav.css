@@ -45,27 +45,35 @@
 /* The top bar and print toolbar already style their links (style.css, manager-tables.css);
    the two selectors below are more specific so the button keeps its own dark-on-white look. */
 .back-to-manager,
+.nav-signout,
 .top > .back-to-manager,
-.print-toolbar > .back-to-manager {
+.top > .nav-signout,
+.print-toolbar > .back-to-manager,
+.print-toolbar > .nav-signout {
   display: inline-flex;
   align-items: center;
   min-height: 40px;
   margin-inline-start: auto;
   padding: 8px 12px;
+  border: 1px solid #c9d4c8;
   border-radius: 10px;
   background: #fff;
   color: #293a32;
+  font: inherit;
   font-size: 14px;
   font-weight: 700;
   text-decoration: none;
   white-space: nowrap;
+  cursor: pointer;
 }
 .staff-nav a:focus-visible,
-.back-to-manager:focus-visible {
+.back-to-manager:focus-visible,
+.nav-signout:focus-visible {
   outline: 3px solid #955a1c;
   outline-offset: 2px;
 }
 @media print {
   .staff-nav,
-  .back-to-manager { display: none !important; }
+  .back-to-manager,
+  .nav-signout { display: none !important; }
 }

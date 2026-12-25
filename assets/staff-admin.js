@@ -147,7 +147,7 @@
     if (!S.isOwner(me.role)) {
       frame(head + '<section class="welcome"><h1>الصفحة دي للمالك بس</h1>' +
         '<p>إنت داخل كموظف، ومش هتقدر تضيف موظفين ولا تغيّر صلاحياتهم. كلّم المالك لو محتاج حاجة.</p>' +
-        '<p><a href="manager.html">رجوع للإدارة</a></p></section>');
+        (me.role === 'manager' ? '<p><a href="manager.html">رجوع للإدارة</a></p>' : '') + '</section>');
       return;
     }
     frame(head + legendHtml() + addFormHtml() +

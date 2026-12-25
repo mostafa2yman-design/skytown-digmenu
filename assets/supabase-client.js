@@ -126,12 +126,21 @@
     }
   }
 
+  // Tells the page (assets/nav.js) that the staff session changed, so it can update without a reload.
+  function notifySession() {
+    try {
+      if (root.dispatchEvent && root.CustomEvent) root.dispatchEvent(new root.CustomEvent('skyown-session'));
+    } catch (e) { /* no event support */ }
+  }
+
   function saveSession(s) {
     try { root.localStorage.setItem(SESSION_KEY, JSON.stringify(s)); } catch (e) { /* storage off */ }
+    notifySession();
   }
 
   function clearSession() {
     try { root.localStorage.removeItem(SESSION_KEY); } catch (e) { /* storage off */ }
+    notifySession();
   }
 
   function tokenRequest(grant, body) {
