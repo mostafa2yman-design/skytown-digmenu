@@ -42,6 +42,8 @@
    would sit on top of each other, so on this page only the link row is pinned. The brand header
    and the logout button scroll away with the page. */
 .manager-page .top { position: static; }
+/* The top bar and print toolbar already style their links (style.css, manager-tables.css);
+   the two selectors below are more specific so the button keeps its own dark-on-white look. */
 .back-to-manager,
 .top > .back-to-manager,
 .print-toolbar > .back-to-manager {
