@@ -1,0 +1,11 @@
+Vendored file: assets/vendor/qrcode-generator.js
+
+Library:        qrcode-generator by Kazuhiko Arase
+Version:        2.0.4 (npm package qrcode-generator@2.0.4, file dist/qrcode.js, copied without changes)
+Licence:        MIT. The full licence text and copyright notice are in the header of qrcode-generator.js.
+Source:         https://github.com/kazuhikoarase/qrcode-generator
+SHA-256 of the npm tarball:  02e2e18a99a90b02dad940851f59b7c3c5fd1ab79cbdece8595cb06328878159
+SHA-256 of this file:        79ec86f82856005b1c887905cfccfcfbec3821ca61c7fd5a952faa5f778f791c
+
+The file is served from this site. The pages never load a QR library from a CDN.
+To update it, download the same version again, check both hashes, and replace the file.

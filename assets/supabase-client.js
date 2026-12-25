@@ -211,6 +211,18 @@
     });
   }
 
+  // Inserts one row as the signed-in staff user. RLS rejects the insert for roles that
+  // may not configure the restaurant (PostgREST answers 403 with code 42501).
+  function staffPost(table, body) {
+    return authed('POST', '/rest/v1/' + table, {
+      body: body,
+      prefer: 'return=representation'
+    }).then(function (rows) {
+      if (!rows || !rows.length) throw makeErr(403, { code: 'forbidden', message: 'no rows created' });
+      return rows[0];
+    });
+  }
+
   // ---- pure helpers (also used by the tests) ----
 
   var NEXT_ITEM = { 'new': 'preparing', 'preparing': 'ready', 'ready': 'served' };
@@ -298,6 +310,7 @@
     loadSession: loadSession,
     staffGet: staffGet,
     staffPatch: staffPatch,
+    staffPost: staffPost,
     nextItemStatus: nextItemStatus,
     orderStatusFrom: orderStatusFrom,
     buildMenuSections: buildMenuSections,
