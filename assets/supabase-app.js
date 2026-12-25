@@ -49,9 +49,11 @@
   }
   function notice(text) {
     var el = document.getElementById('notice');
-    if (!el) return;
-    el.textContent = text || '';
-    el.hidden = !text;
+    if (el) {
+      el.textContent = text || '';
+      el.hidden = !text;
+    }
+    if (window.SkyownCartUI) SkyownCartUI.status(text || '');
   }
   function stopTimer() { if (timer) { clearTimeout(timer); timer = null; } }
   function later(fn, ms) { stopTimer(); timer = setTimeout(fn, ms); }
@@ -91,6 +93,7 @@
   function joinScreen(qr, msg) {
     stopTimer();
     st = null;
+    if (window.SkyownCartUI) SkyownCartUI.unmount();
     frame('<section class="welcome"><span class="eyebrow">SKY TOWN · DIGITAL MENU</span>' +
       '<h1>أهلاً بيكم في Sky Town</h1><p>اكتب اسمك عشان نعرف مين طلب إيه.</p>' +
       '<form id="join"><label>اسمك<input name="name" required maxlength="60" autocomplete="given-name" placeholder="مثال: مريم"></label>' +
@@ -185,11 +188,54 @@
       '<button class="switch-guest" type="button" data-act="clear">امسح السلة</button>' +
       '<button class="primary" type="button" data-act="send">إرسال الطلب للمطبخ</button></aside>');
     renderOrders();
+    mountCart();
+  }
+
+  // Floating cart button and sheet (assets/cart-ui.js). Prices here are estimates; the server prices the order.
+  function mountCart() {
+    if (!window.SkyownCartUI || !st) return;
+    SkyownCartUI.mount({
+      lines: function () {
+        return ((st && st.g.cart) || []).map(function (line) {
+          return { id: line.menu_item_id, name: line.name, price: line.price, qty: line.quantity };
+        });
+      },
+      sent: function () {
+        return SkyownCartLogic.sentTotal(((st && st.orders) || []).map(function (o) {
+          return { status: o.status, total: o.total_egp };
+        }));
+      },
+      visible: function () { return !!st; },
+      anchor: function () { return document.querySelector('.cartbar'); },
+      step: function (id, delta) {
+        if (!st) return;
+        var cart = st.g.cart, line = null;
+        for (var i = 0; i < cart.length; i++) { if (cart[i].menu_item_id === id) line = cart[i]; }
+        if (!line) return;
+        var r = SkyownCartLogic.stepQty(line.quantity, delta, 20);
+        if (r.capped) { notice('أقصى كمية للصنف الواحد 20.'); return; }
+        if (r.remove) st.g.cart = cart.filter(function (l) { return l.menu_item_id !== id; });
+        else line.quantity = r.qty;
+        saveGuest(st.g);
+        notice('');
+        paintCart();
+      },
+      remove: function (id) {
+        if (!st) return;
+        st.g.cart = st.g.cart.filter(function (l) { return l.menu_item_id !== id; });
+        saveGuest(st.g);
+        notice('');
+        paintCart();
+      },
+      send: function () { sendOrder(); },
+      note: 'الأسعار هنا تقديرية. السيرفر هو اللي بيحسب السعر النهائي، والإجمالي المؤكد بيظهر بعد الإرسال.'
+    });
   }
 
   function paintCart() {
     var el = document.getElementById('sum');
     if (el) el.textContent = cartSummary();
+    if (window.SkyownCartUI) SkyownCartUI.refresh();
   }
 
   function addToCart(id) {
@@ -238,11 +284,13 @@
       p_guest_id: st.g.guestId,
       p_items: lines,
       p_guest_note: null
-    }).then(function () {
+    }).then(function (orderId) {
       busy = false;
       if (!st) return;
+      st.pendingOrderId = typeof orderId === 'string' ? orderId : null;
       st.g.cart = [];
       saveGuest(st.g);
+      if (window.SkyownCartUI) SkyownCartUI.close();
       drawCustomer();
       notice('طلبك وصل للمطبخ.');
       pollOrders();
@@ -287,6 +335,7 @@
     box.innerHTML = '<header class="sent-orders-head"><h2>طلبات الجلسة الحالية</h2><span>' + orders.length + ' طلب</span></header>' +
       (st.orderError ? '<p class="warning">مش قادرين نحدّث حالة الطلبات دلوقتي. هنحاول تاني.</p>' : '') +
       (cards ? '<div class="sent-orders-list">' + cards + '</div>' : '<p class="sent-orders-empty">لسه مفيش طلبات مرسلة في الجلسة دي.</p>');
+    if (window.SkyownCartUI) SkyownCartUI.refresh();
   }
 
   function pollOrders() {
@@ -297,6 +346,13 @@
       if (!st) return;
       st.orders = rows || [];
       st.orderError = false;
+      if (st.pendingOrderId) {
+        var confirmed = st.orders.filter(function (o) { return String(o.order_id) === String(st.pendingOrderId); })[0];
+        if (confirmed) {
+          st.pendingOrderId = null;
+          notice('الإجمالي المؤكد من السيرفر للطلب ده: ' + money(confirmed.total_egp) + ' ج.م.');
+        }
+      }
       renderOrders();
       later(pollOrders, 5000);
     }, function (err) {
