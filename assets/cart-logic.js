@@ -63,6 +63,19 @@
     return { count: 0, text: 'السلة فاضية' };
   }
 
+  // Text of the bar at the bottom of the guest page. It never contains a price or a digit.
+  // cartCount: items in the cart not yet sent (totals(lines).count).
+  // sentCount: orders already sent in this session, or null while the list is not known yet.
+  var HINT_CHOOSING = 'خد وقتك في الاختيار 😊 — لسه مفيش أي طلب وصل للمطبخ';
+  var HINT_SENT_MORE = 'طلبك اللي فات وصل للمطبخ ✅ — الأصناف اللي في السلة لسه متبعتتش';
+  var HINT_SENT = 'طلبك وصل للمطبخ ✅ — تقدر تتابع حالته من فوق';
+
+  function hintState(cartCount, sentCount) {
+    if (sentCount == null) return { show: false, text: '' };
+    if (!Math.floor(num(sentCount))) return { show: true, text: HINT_CHOOSING };
+    return { show: true, text: num(cartCount) > 0 ? HINT_SENT_MORE : HINT_SENT };
+  }
+
   var api = {
     lineTotal: lineTotal,
     totals: totals,
@@ -70,7 +83,11 @@
     grandTotal: grandTotal,
     stepQty: stepQty,
     formatEgp: formatEgp,
-    buttonState: buttonState
+    buttonState: buttonState,
+    hintState: hintState,
+    HINT_CHOOSING: HINT_CHOOSING,
+    HINT_SENT_MORE: HINT_SENT_MORE,
+    HINT_SENT: HINT_SENT
   };
 
   root.SkyownCartLogic = api;

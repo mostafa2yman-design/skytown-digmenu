@@ -82,3 +82,28 @@ test('collapsed button with an empty cart shows no count and no price, even with
   assert.deepEqual(L.buttonState({ count: 0, total: 0 }, 180), { count: 0, text: 'طلباتك في الجلسة' });
   assert.deepEqual(L.buttonState(undefined, undefined), { count: 0, text: 'السلة فاضية' });
 });
+
+test('bar hint is hidden while the sent list is not known yet', () => {
+  assert.deepEqual(L.hintState(0, null), { show: false, text: '' });
+  assert.deepEqual(L.hintState(3, undefined), { show: false, text: '' });
+});
+
+test('bar hint says nothing reached the kitchen while the customer is still choosing', () => {
+  assert.deepEqual(L.hintState(0, 0), { show: true, text: L.HINT_CHOOSING });
+  assert.deepEqual(L.hintState(4, 0), { show: true, text: L.HINT_CHOOSING });
+  assert.ok(L.HINT_CHOOSING.includes('لسه مفيش أي طلب وصل للمطبخ'));
+});
+
+test('bar hint never claims nothing was sent once an order was sent', () => {
+  assert.deepEqual(L.hintState(0, 1), { show: true, text: L.HINT_SENT });
+  assert.deepEqual(L.hintState(2, 1), { show: true, text: L.HINT_SENT_MORE });
+  assert.ok(!L.HINT_SENT.includes('مفيش'), 'sent state must not say nothing was sent');
+  assert.ok(!L.HINT_SENT_MORE.includes('مفيش'), 'sent state must not say nothing was sent');
+});
+
+test('bar hint text has no price, digits or currency', () => {
+  [L.HINT_CHOOSING, L.HINT_SENT_MORE, L.HINT_SENT].forEach((text) => {
+    assert.ok(!/\d/.test(text), 'no digits in: ' + text);
+    assert.ok(!/ج\.م|جنيه|EGP/.test(text), 'no currency in: ' + text);
+  });
+});

@@ -121,7 +121,7 @@
 
   function customerStart(qr, g) {
     stopTimer();
-    st = { qr: qr, g: g, menu: null, orders: [], orderError: false };
+    st = { qr: qr, g: g, menu: null, orders: null, orderError: false };
     drawCustomer();
     loadMenu().then(function () {
       drawCustomer();
@@ -149,16 +149,6 @@
     return null;
   }
 
-  function cartSummary() {
-    var cart = (st && st.g.cart) || [];
-    var q = 0, total = 0;
-    for (var i = 0; i < cart.length; i++) {
-      q += cart[i].quantity;
-      total += cart[i].price * cart[i].quantity;
-    }
-    return q ? q + ' أصناف · تقديري ' + money(total) + ' ج.م' : 'السلة فاضية';
-  }
-
   function drawCustomer() {
     var g = st.g;
     var body = '';
@@ -184,7 +174,7 @@
       '<section id="sentOrders" class="sent-orders" aria-live="polite"></section>' +
       '<div class="menu">' + body + '</div>' +
       '<p class="warning" id="notice" role="status" hidden></p>' +
-      '<aside class="cartbar"><span id="sum">' + esc(cartSummary()) + '</span>' +
+      '<aside class="cartbar"><p id="cartHint" class="cart-hint" role="status" aria-live="polite" hidden></p>' +
       '<button class="switch-guest" type="button" data-act="clear">امسح السلة</button>' +
       '<button class="primary" type="button" data-act="send">إرسال الطلب للمطبخ</button></aside>');
     renderOrders();
@@ -204,6 +194,12 @@
         return SkyownCartLogic.sentTotal(((st && st.orders) || []).map(function (o) {
           return { status: o.status, total: o.total_egp };
         }));
+      },
+      // null until the first list of orders has loaded (or a send was just confirmed), so no wrong notice is shown.
+      sentCount: function () {
+        if (!st) return null;
+        if (!st.orders) return st.sentOnce ? 1 : null;
+        return Math.max(st.orders.length, st.sentOnce ? 1 : 0);
       },
       visible: function () { return !!st; },
       anchor: function () { return document.querySelector('.cartbar'); },
@@ -233,8 +229,6 @@
   }
 
   function paintCart() {
-    var el = document.getElementById('sum');
-    if (el) el.textContent = cartSummary();
     if (window.SkyownCartUI) SkyownCartUI.refresh();
   }
 
@@ -288,6 +282,7 @@
       busy = false;
       if (!st) return;
       st.pendingOrderId = typeof orderId === 'string' ? orderId : null;
+      st.sentOnce = true;
       st.g.cart = [];
       saveGuest(st.g);
       if (window.SkyownCartUI) SkyownCartUI.close();

@@ -3,10 +3,12 @@
 // Each mode mounts an adapter that knows its own cart data:
 //   lines()   -> [{id, name, price, qty}]     current cart lines
 //   sent()    -> number                       total of orders already sent in this session
+//   sentCount() -> number|null                 how many orders were sent in this session (null = not known yet)
 //   visible() -> boolean                      show the button at all (false when the page is locked)
 //   anchor()  -> element                      the bottom order bar the button sits above
 //   step(id, delta), remove(id), send()       change the cart / submit (each mode keeps its own rules)
 //   note      -> string                       optional short note shown in the sheet
+// The bottom bar has an element with id="cartHint": this file fills it with the choosing / sent text.
 // The elements live in <body>, outside #root, so re-rendering the menu does not remove them.
 (function (root) {
   'use strict';
@@ -137,6 +139,15 @@
     watched = bar || null;
   }
 
+  // Fills the notice in the bottom bar. Text only, never a price (see L.hintState).
+  function renderHint(totals, sentCount) {
+    var el = doc.getElementById('cartHint');
+    if (!el) return;
+    var state = L.hintState(totals.count, sentCount);
+    el.textContent = state.text;
+    el.hidden = !state.show;
+  }
+
   function refresh() {
     if (!adapter) return;
     ensureDom();
@@ -149,6 +160,7 @@
     wrap.hidden = !visible;
     if (!visible && isOpen) close();
     renderFab(totals, sent);
+    renderHint(totals, adapter.sentCount ? adapter.sentCount() : null);
     if (isOpen) renderSheetKeepingFocus();
   }
 
