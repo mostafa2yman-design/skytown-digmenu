@@ -1,0 +1,79 @@
+/* Table management screen (manager-tables.html) and printable QR sheet (table-qr-print.html). */
+
+.table-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 0;
+  border-bottom: 1px solid #e5e9df;
+}
+.table-row.is-off { opacity: 0.6; }
+.table-info { display: grid; gap: 4px; min-width: 0; }
+.table-info b { font-size: 18px; }
+.table-info small { color: #65776c; }
+.table-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.table-actions button { white-space: nowrap; }
+
+.danger-button {
+  background: #893e3c;
+  color: #fff;
+  padding: 8px 12px;
+  font-size: 13px;
+}
+
+.qr-box { display: grid; justify-items: center; margin: 12px 0; }
+.qr-box svg { width: 220px; max-width: 100%; height: auto; background: #fff; }
+.link-text {
+  word-break: break-all;
+  background: #f4f4e9;
+  padding: 8px;
+  border-radius: 8px;
+  font-size: 13px;
+}
+
+.print-toolbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 16px;
+  background: #293a32;
+  color: #fff;
+}
+.print-toolbar a { color: #dff2e6; }
+.print-sheet {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 16px;
+  padding: 16px;
+}
+.qr-card {
+  display: grid;
+  justify-items: center;
+  align-content: start;
+  gap: 6px;
+  padding: 14px;
+  border: 2px solid #293a32;
+  border-radius: 14px;
+  background: #fff;
+  color: #26362d;
+  break-inside: avoid;
+  page-break-inside: avoid;
+}
+.qr-title { font-size: 22px; font-weight: 700; }
+.qr-number { font-size: 64px; font-weight: 800; line-height: 1; }
+.qr-code svg { width: 60mm; max-width: 100%; height: auto; display: block; }
+.qr-hint { font-size: 16px; text-align: center; }
+
+@media print {
+  @page { size: A4; margin: 10mm; }
+  body { background: #fff; }
+  .no-print,
+  .top,
+  .print-toolbar { display: none !important; }
+  .app { max-width: none; padding: 0; }
+  .print-sheet { padding: 0; gap: 8mm; }
+  .qr-card { border-color: #000; }
+}
