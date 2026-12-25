@@ -295,9 +295,10 @@ test('buildMenuSections maps items, prices and availability', () => {
   same(sections[1].items, []);
 });
 
-test('the config file has empty placeholders and no secret key', () => {
+test('the config file has url and anonKey fields and no secret key', () => {
+  // The committed config may hold the real public URL and publishable key, so this only checks the shape.
   const cfg = fs.readFileSync(path.join(__dirname, '..', 'assets', 'supabase-config.js'), 'utf8');
-  assert.ok(/url:\s*''/.test(cfg));
-  assert.ok(/anonKey:\s*''/.test(cfg));
+  assert.ok(/url:\s*'[^']*'/.test(cfg));
+  assert.ok(/anonKey:\s*'[^']*'/.test(cfg));
   assert.ok(!/sb_secret_|service_role\s*['"]?\s*[:=]\s*['"][^'"]+/.test(cfg.replace(/NEVER put the service_role[^\n]*/g, '')));
 });
