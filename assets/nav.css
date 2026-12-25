@@ -1,30 +1,47 @@
-/* Staff navigation: the link grid on manager.html and the back button (added by assets/nav.js).
+/* Staff navigation: the link row on manager.html and the back button (added by assets/nav.js).
    Mobile first, 390px. Palette from style.css: #293a32, #f4f4e9, #955a1c, #fff5df. */
+/* Pinned row: sticky (position: sticky; top: 0) keeps the bar at the top of the screen while the
+   manager scrolls. It is one row that scrolls sideways (overflow-x), so on a phone it takes about
+   54px instead of three stacked rows. Solid background so content does not show through. */
 .staff-nav {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  display: flex;
+  flex-wrap: nowrap;
   gap: 8px;
-  padding: 12px 16px;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+  padding: 8px max(12px, calc((100% - 780px) / 2));
   background: #eef1e9;
-  border-bottom: 1px solid #d5ddd4;
+  border-bottom: 1px solid #c9d4c8;
+  box-shadow: 0 2px 6px rgba(41, 58, 50, .14);
 }
+.staff-nav::-webkit-scrollbar { display: none; }
 .staff-nav a {
+  flex: 0 0 auto;
   display: flex;
   align-items: center;
   justify-content: center;
-  min-height: 44px;
-  padding: 10px 12px;
-  border-radius: 11px;
+  min-height: 38px;
+  padding: 8px 14px;
+  border-radius: 999px;
   border: 1px solid #c9d4c8;
   background: #fff;
   color: #293a32;
-  font-size: 15px;
+  font-size: 14px;
   font-weight: 700;
+  line-height: 1.2;
   text-align: center;
+  white-space: nowrap;
   text-decoration: none;
 }
-/* The top bar and print toolbar already style their links (style.css, manager-tables.css);
-   the two selectors below are more specific so the button keeps its own dark-on-white look. */
+/* The manager page has its own brand header (.top, style.css) that is sticky too. Two pinned bars
+   would sit on top of each other, so on this page only the link row is pinned. The brand header
+   and the logout button scroll away with the page. */
+.manager-page .top { position: static; }
 .back-to-manager,
 .top > .back-to-manager,
 .print-toolbar > .back-to-manager {
