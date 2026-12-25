@@ -1,22 +1,39 @@
 // SKYOWN table management (manager-tables.html) and the printable QR sheet (table-qr-print.html).
 // Uses the same staff sign-in and session as the kitchen screen (assets/supabase-client.js).
 // Needs assets/supabase-client.js, assets/manager-tables-logic.js and assets/vendor/qrcode-generator.js.
+// Daily closed-bill card and open-table details need assets/reports-logic.js and assets/guest-label.js
+// (only the dashboard uses them, so the printable sheet still works without them).
 (function () {
   'use strict';
 
   var SD = window.SkyownDb;
   var T = window.SkyownTables;
+  var RPT = window.SkyownReports || null;
+  var GL = window.SkyownGuestLabel || null;
   var root = document.getElementById('root');
   if (!SD || !T || !root) return;
 
   var isPrint = (document.body && document.body.getAttribute('data-page')) === 'print';
   var TABLES_PATH = '/rest/v1/dining_tables?select=id,table_number,is_active,qr_token&order=table_number.asc';
   var SESSIONS_PATH = '/rest/v1/table_sessions?select=id,table_id,opened_at,closed_at&closed_at=is.null';
+  var OPEN_SUMMARY_PATH = '/rest/v1/table_session_overview?select=session_id,table_id,opened_at,order_count,total_egp&closed_at=is.null&limit=500';
   var ME_PATH = '/rest/v1/staff_members?select=display_name,role,restaurant_id&is_active=eq.true&auth_user_id=eq.';
+  var TZ = 'Africa/Cairo';
+
+  var ORDER_LABELS = {
+    new: 'وصل للمطبخ', accepted: 'استلمه المطبخ', preparing: 'قيد التحضير',
+    ready: 'جاهز للتقديم', served: 'تم التقديم', cancelled: 'ملغي'
+  };
+  var ORDER_BADGE = { new: 'new', accepted: 'live', preparing: 'live', ready: 'ready', served: 'done', cancelled: 'done' };
 
   var staff = null;   // { display_name, role, restaurant_id }
   var views = [];     // table views from SkyownTables.buildTableViews
   var busy = false;
+  var openByTable = {}; // table id -> { sessionId, orderCount, totalCents } for open sessions
+  var daily = null;     // { label, summary, error } for the Cairo day card
+  var sheetSeq = 0;
+  var sheetOpen = false;
+  var keyBound = false;
 
   function esc(s) {
     return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
@@ -25,7 +42,13 @@
   }
   function trim(s) { return String(s || '').replace(/^\s+|\s+$/g, ''); }
   function timeOf(iso) {
-    try { return new Date(iso).toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' }); } catch (e) { return ''; }
+    if (!iso) return '';
+    try {
+      return new Date(iso).toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit', timeZone: TZ });
+    } catch (e) { return ''; }
+  }
+  function money(cents) {
+    return RPT ? RPT.formatMoney(cents) : String(cents);
   }
   function notice(text) {
     var el = document.getElementById('notice');
@@ -70,6 +93,7 @@
   }
 
   function loginScreen(msg) {
+    closeSheet();
     frame('<section class="welcome"><span class="eyebrow">TABLES</span><h1>دخول إدارة الطاولات</h1>' +
       '<p>سجّل بالإيميل والباسورد بتوعك. الصلاحية بتتحدد حسب دورك في المطعم.</p>' +
       '<form id="login"><label>الإيميل<input name="email" type="email" required autocomplete="username"></label>' +
@@ -108,6 +132,41 @@
     });
   }
 
+  // Order count and running total of every open table (from the overview view).
+  function loadOpenSummaries() {
+    return SD.staffGet(OPEN_SUMMARY_PATH).then(function (rows) {
+      var map = {};
+      (rows || []).forEach(function (r) {
+        var s = RPT.openTableSummary(r);
+        map[String(r.table_id)] = { sessionId: String(r.session_id), orderCount: s.orderCount, totalCents: s.totalCents };
+      });
+      openByTable = map;
+    });
+  }
+
+  // Sessions closed on today's Cairo calendar day. Never rejects: the error is shown on the card.
+  function loadDaily() {
+    var now = Date.now();
+    var range = RPT.cairoDayRange(now);
+    var label = RPT.dayLabelAr(now);
+    var path = '/rest/v1/table_session_overview?select=session_id,table_id,table_number,closed_at,total_egp' +
+      '&closed_at=gte.' + encodeURIComponent(new Date(range.startMs).toISOString()) +
+      '&closed_at=lt.' + encodeURIComponent(new Date(range.endMs).toISOString()) +
+      '&order=closed_at.asc&limit=1000';
+    return SD.staffGet(path).then(function (rows) {
+      daily = { label: label, summary: RPT.summarizeClosed(rows || [], range.startMs, range.endMs), error: null };
+    }, function (err) {
+      daily = { label: label, summary: null, error: err };
+    });
+  }
+
+  // All orders of one session, cancelled ones included (they are marked, not counted).
+  function detailsPath(sessionId) {
+    return '/rest/v1/orders?select=id,status,placed_at,guest_note,guests(display_name),' +
+      'order_items(item_name_ar,item_name_en,quantity,status,unit_price_egp,kitchen_note)' +
+      '&session_id=eq.' + encodeURIComponent(sessionId) + '&order=placed_at.asc&limit=200';
+  }
+
   // ---------- table list screen ----------
 
   function dashboard() {
@@ -125,39 +184,88 @@
       '<a href="table-qr-print.html" target="_blank" rel="noopener">طباعة كروت الـ QR</a></p>' +
       '<button class="switch-guest" type="button" data-act="logout">خروج</button></section>' +
       '<p class="warning" id="notice" role="status" hidden></p>' +
+      '<section class="manager-panel daily-card" id="dailyCard"><p class="muted">جاري تحميل الحسابات...</p></section>' +
       addForm +
       '<section class="manager-panel"><div class="panel-head"><h2>كل الطاولات</h2>' +
       '<button class="switch-guest" type="button" data-act="reload">تحديث</button></div>' +
       '<div id="rows"></div></section>' +
-      '<section class="manager-panel" id="qrPanel" hidden></section>');
+      '<section class="manager-panel" id="qrPanel" hidden></section>' +
+      '<div id="sheetHost" hidden></div>');
 
     var add = root.querySelector('#addTable');
     if (add) add.onsubmit = function (e) { e.preventDefault(); addTable(add); };
     root.onclick = onClick;
+    if (!keyBound) {
+      keyBound = true;
+      document.addEventListener('keydown', function (e) {
+        if (e.key === 'Escape' && sheetOpen) closeSheet();
+      });
+    }
     refresh();
   }
 
   function onClick(e) {
-    var btn = e.target && e.target.closest ? e.target.closest('button[data-act]') : null;
+    var btn = e.target && e.target.closest ? e.target.closest('[data-act]') : null;
     if (!btn) return;
     var act = btn.getAttribute('data-act');
     var id = btn.getAttribute('data-id');
     if (act === 'logout') { SD.signOut(); loginScreen('خرجت من الحساب.'); }
-    else if (act === 'reload') refresh();
+    else if (act === 'reload' || act === 'daily') refresh();
     else if (act === 'show') showQr(id);
     else if (act === 'hideqr') { root.querySelector('#qrPanel').hidden = true; }
     else if (act === 'toggle') toggle(id);
+    else if (act === 'details') openSheet(id);
+    else if (act === 'closesheet') closeSheet();
   }
 
   function refresh() {
     var rowsEl = root.querySelector('#rows');
     if (rowsEl) rowsEl.innerHTML = '<p class="muted">جاري تحميل الطاولات...</p>';
-    return loadAll().then(paintRows, function (err) {
+    return Promise.all([loadAll(), loadOpenSummaries(), loadDaily()]).then(function () {
+      paintDaily();
+      paintRows();
+    }, function (err) {
       if (err.status === 401) { SD.signOut(); loginScreen('انتهت الجلسة. سجّل دخول تاني.'); return; }
       notice(T.errorText(err, 'load'));
       if (rowsEl) rowsEl.innerHTML = '';
     });
   }
+
+  // ---------- daily closed-bill card ----------
+
+  function dailyHead(label) {
+    return '<div class="panel-head"><div><h2>الطاولات اللي اتقفلت النهارده</h2>' +
+      '<small class="muted">' + esc(label || '') + ' · بتوقيت القاهرة</small></div>' +
+      '<button class="switch-guest" type="button" data-act="daily">تحديث</button></div>';
+  }
+
+  function paintDaily() {
+    var el = root.querySelector('#dailyCard');
+    if (!el || !RPT) return;
+    if (!daily) { el.innerHTML = dailyHead('') + '<p class="muted">جاري تحميل الحسابات...</p>'; return; }
+    var list = el.querySelector('.daily-list');
+    var wasOpen = !!(list && list.open);
+    var body;
+    if (daily.error) {
+      body = '<p class="warning">' + esc(T.errorText(daily.error, 'load')) + '</p>';
+    } else {
+      var s = daily.summary;
+      body = '<div class="daily-stats"><article><span>عدد الطاولات</span><b>' + s.count + '</b></article>' +
+        '<article><span>إجمالي الحسابات</span><b class="money">' + esc(money(s.totalCents)) + '</b></article></div>';
+      if (!s.count) {
+        body += '<p class="muted">مفيش طاولات اتقفلت النهارده لحد دلوقتي.</p>';
+      } else {
+        body += '<details class="daily-list"' + (wasOpen ? ' open' : '') + '><summary>تفاصيل كل طاولة</summary><ul>' +
+          s.tables.map(function (t) {
+            return '<li><span>طاولة ' + esc(t.tableNumber) + ' · اتقفلت ' + esc(timeOf(t.closedAt)) + '</span>' +
+              '<b>' + esc(money(t.totalCents)) + '</b></li>';
+          }).join('') + '</ul></details>';
+      }
+    }
+    el.innerHTML = dailyHead(daily.label) + body;
+  }
+
+  // ---------- table rows with the open-table marker ----------
 
   function paintRows() {
     var el = root.querySelector('#rows');
@@ -169,10 +277,19 @@
     var can = T.canConfigure(staff.role);
     el.innerHTML = views.map(function (v) {
       var when = v.sessionOpenedAt ? ' · من ' + esc(timeOf(v.sessionOpenedAt)) : '';
+      var marker = '';
+      if (v.hasSession) {
+        var sum = openByTable[v.id] || { orderCount: 0, totalCents: 0 };
+        marker = '<button class="open-marker" type="button" data-act="details" data-id="' + esc(v.id) + '">' +
+          '<span class="open-tag">مفتوحة</span>' +
+          '<span>' + sum.orderCount + ' طلب</span>' +
+          '<span class="open-total">' + esc(money(sum.totalCents)) + '</span>' +
+          '<small>اضغط عشان تشوف التفاصيل</small></button>';
+      }
       return '<article class="table-row' + (v.isActive ? '' : ' is-off') + '">' +
         '<div class="table-info"><b>طاولة ' + esc(v.number) + '</b>' +
         '<span class="badge ' + v.statusClass + '">' + esc(v.statusLabel) + '</span>' +
-        '<small>' + esc(v.sessionLabel) + when + '</small></div>' +
+        '<small>' + esc(v.sessionLabel) + when + '</small>' + marker + '</div>' +
         '<div class="table-actions">' +
         '<button class="switch-guest" type="button" data-act="show" data-id="' + esc(v.id) + '">الكود والرابط</button>' +
         (can
@@ -182,6 +299,77 @@
         '</div></article>';
     }).join('');
   }
+
+  // ---------- open-table details sheet ----------
+
+  function sheetOrderHtml(o) {
+    var status = o.status || '';
+    var items = o.items.map(function (it) {
+      var right = it.cancelled ? '<b class="cancel-tag">ملغي</b>' : '<b>' + esc(money(it.lineCents)) + '</b>';
+      return '<li><span>' + esc(it.name) + ' × ' + it.quantity +
+        '<small>' + esc(money(it.unitCents)) + ' للقطعة</small></span>' + right + '</li>';
+    }).join('');
+    var foot = o.cancelled
+      ? '<span class="cancel-tag">طلب ملغي، مش داخل الحساب</span>'
+      : '<span>حساب الطلب</span><b>' + esc(money(o.totalCents)) + '</b>';
+    return '<article class="sheet-order' + (o.cancelled ? ' is-cancelled' : '') + '">' +
+      '<header><div><b>' + esc(o.guestName) + '</b><small>' + esc(timeOf(o.placedAt)) + '</small></div>' +
+      '<span class="badge ' + (ORDER_BADGE[status] || 'done') + '">' + esc(ORDER_LABELS[status] || status) + '</span></header>' +
+      (o.note ? '<p class="order-note">ملاحظة الضيف: ' + esc(o.note) + '</p>' : '') +
+      '<ul>' + items + '</ul>' +
+      '<footer>' + foot + '</footer></article>';
+  }
+
+  function sheetHtml(d) {
+    var head = '<p class="muted">فتحت الساعة ' + esc(timeOf(d.openedAt)) + ' · ' + d.activeOrderCount + ' طلب شغّال</p>';
+    var list = d.orders.length
+      ? d.orders.map(sheetOrderHtml).join('')
+      : '<p class="muted">لسه مفيش طلبات على الطاولة دي.</p>';
+    return head + list +
+      '<div class="sheet-total"><span>الإجمالي على الطاولة</span><b>' + esc(money(d.totalCents)) + '</b></div>';
+  }
+
+  function openSheet(tableId) {
+    var v = findView(tableId);
+    var host = root.querySelector('#sheetHost');
+    if (!v || !host || !RPT) return;
+    var sum = openByTable[tableId];
+    if (!sum) { notice('الطاولة دي مش مفتوحة دلوقتي.'); return; }
+    var seq = ++sheetSeq;
+    sheetOpen = true;
+    host.hidden = false;
+    host.innerHTML = '<div class="sheet-backdrop" data-act="closesheet"></div>' +
+      '<section class="sheet" role="dialog" aria-modal="true" aria-labelledby="sheetTitle">' +
+      '<div class="sheet-head"><h2 id="sheetTitle">طاولة ' + esc(v.number) + '</h2>' +
+      '<button class="switch-guest" type="button" data-act="closesheet">قفل</button></div>' +
+      '<div id="sheetBody"><p class="muted">جاري تحميل الطلبات...</p></div></section>';
+    root.querySelector('.sheet-head button').focus();
+
+    SD.staffGet(detailsPath(sum.sessionId)).then(function (rows) {
+      var body = root.querySelector('#sheetBody');
+      if (seq !== sheetSeq || !sheetOpen || !body) return;
+      var details = RPT.buildSessionDetails(
+        { id: sum.sessionId, table_number: v.number, opened_at: v.sessionOpenedAt },
+        rows || [],
+        GL ? GL.guestLabel : null
+      );
+      body.innerHTML = sheetHtml(details);
+    }, function (err) {
+      var body = root.querySelector('#sheetBody');
+      if (seq !== sheetSeq || !sheetOpen || !body) return;
+      if (err.status === 401) { SD.signOut(); loginScreen('انتهت الجلسة. سجّل دخول تاني.'); return; }
+      body.innerHTML = '<p class="warning">' + esc(T.errorText(err, 'load')) + '</p>';
+    });
+  }
+
+  function closeSheet() {
+    sheetOpen = false;
+    sheetSeq++;
+    var host = root.querySelector('#sheetHost');
+    if (host) { host.hidden = true; host.innerHTML = ''; }
+  }
+
+  // ---------- QR panel ----------
 
   function showQr(id) {
     var v = findView(id);
