@@ -65,17 +65,14 @@
     wrap.style.bottom = (h + 8) + 'px';
   }
 
-  function fabText(totals, sent) {
-    if (totals.count) return 'السلة: ' + totals.count + ' ' + (totals.count === 1 ? 'صنف' : 'أصناف') + ' · ' + L.formatEgp(totals.total) + ' ج.م';
-    if (sent) return 'فاتورتك: ' + L.formatEgp(sent) + ' ج.م';
-    return 'السلة فاضية';
-  }
-
+  // The collapsed button shows only the number of items (no price). The price is inside the opened sheet.
   function renderFab(totals, sent) {
+    var state = L.buttonState(totals, sent);
     var count = fab.querySelector('.cartfab-count');
-    count.textContent = totals.count ? String(totals.count) : '';
-    count.hidden = !totals.count;
-    fab.querySelector('.cartfab-text').textContent = fabText(totals, sent);
+    count.textContent = state.count ? String(state.count) : '';
+    count.hidden = !state.count;
+    fab.querySelector('.cartfab-text').textContent = state.text;
+    fab.setAttribute('aria-label', state.text + (state.count ? '، ' + state.count : '') + '، اضغط لفتح السلة');
   }
 
   function renderSheet() {

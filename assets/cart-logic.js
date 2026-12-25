@@ -54,13 +54,23 @@
     return String(toCents(n) / 100);
   }
 
+  // What the collapsed floating button shows: a count and a short label, never a price.
+  // totals: {count} from totals(); sent: number (money of orders already sent in the session).
+  function buttonState(totals, sent) {
+    var count = totals && totals.count ? totals.count : 0;
+    if (count) return { count: count, text: 'عدد الأصناف في السلة' };
+    if (num(sent)) return { count: 0, text: 'طلباتك في الجلسة' };
+    return { count: 0, text: 'السلة فاضية' };
+  }
+
   var api = {
     lineTotal: lineTotal,
     totals: totals,
     sentTotal: sentTotal,
     grandTotal: grandTotal,
     stepQty: stepQty,
-    formatEgp: formatEgp
+    formatEgp: formatEgp,
+    buttonState: buttonState
   };
 
   root.SkyownCartLogic = api;

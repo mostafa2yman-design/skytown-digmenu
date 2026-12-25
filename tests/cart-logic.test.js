@@ -68,3 +68,17 @@ test('formatEgp prints plain numbers without drift', () => {
   assert.equal(L.formatEgp(0.1 + 0.2), '0.3');
   assert.equal(L.formatEgp(180), '180');
 });
+
+test('collapsed button shows the item count and never a price', () => {
+  const state = L.buttonState({ count: 3, total: 55 }, 125.5);
+  assert.equal(state.count, 3);
+  assert.equal(state.text, 'عدد الأصناف في السلة');
+  assert.ok(!/\d/.test(state.text), 'label must not contain digits or money');
+  assert.ok(!/ج\.م/.test(state.text), 'label must not contain the currency');
+});
+
+test('collapsed button with an empty cart shows no count and no price, even with sent orders', () => {
+  assert.deepEqual(L.buttonState({ count: 0, total: 0 }, 0), { count: 0, text: 'السلة فاضية' });
+  assert.deepEqual(L.buttonState({ count: 0, total: 0 }, 180), { count: 0, text: 'طلباتك في الجلسة' });
+  assert.deepEqual(L.buttonState(undefined, undefined), { count: 0, text: 'السلة فاضية' });
+});
