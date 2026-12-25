@@ -285,6 +285,17 @@
     return out;
   }
 
+  // Guests see only what can be ordered: available items, and sections that still have one.
+  function availableSections(sections) {
+    var out = [];
+    sections = sections || [];
+    for (var i = 0; i < sections.length; i++) {
+      var items = (sections[i].items || []).filter(function (it) { return it.available === true; });
+      if (items.length) out.push({ key: sections[i].key, name_ar: sections[i].name_ar, name_en: sections[i].name_en, items: items });
+    }
+    return out;
+  }
+
   // cart: [{menu_item_id, quantity, kitchen_note?}]. Prices are never sent (the server reads them).
   function buildOrderLines(cart) {
     var lines = [];
@@ -320,6 +331,7 @@
     nextItemStatus: nextItemStatus,
     orderStatusFrom: orderStatusFrom,
     buildMenuSections: buildMenuSections,
+    availableSections: availableSections,
     buildOrderLines: buildOrderLines,
     UUID_RE: UUID_RE
   };

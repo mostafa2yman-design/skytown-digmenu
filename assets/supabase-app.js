@@ -13,7 +13,8 @@
   var GUEST_KEY = 'skyown-db-guest-v1';
   var MENU_PATH = '/rest/v1/menu_categories?select=source_key,name_ar,name_en,sort_order,' +
     'menu_items(id,name_ar,name_en,price_egp,subheading,description_ar,sort_order,is_available)' +
-    '&is_active=eq.true&order=sort_order.asc&menu_items.order=sort_order.asc';
+    '&is_active=eq.true&menu_items.is_available=eq.true&order=sort_order.asc&menu_items.order=sort_order.asc';
+  var UNAVAILABLE_MSG = 'الصنف ده مش متاح دلوقتي. اتشال من السلة. راجع طلبك وابعته تاني.';
   var ORDERS_PATH = '/rest/v1/orders?select=id,status,placed_at,guest_note,session_id,' +
     'guests(display_name),table_sessions!inner(closed_at,dining_tables(table_number)),' +
     'order_items(id,item_name_ar,item_name_en,quantity,status,kitchen_note)' +
@@ -125,7 +126,9 @@
     st = { qr: qr, g: g, menu: null, orders: null, orderError: false };
     drawCustomer();
     loadMenu().then(function () {
+      var removed = dropUnavailableLines();
       drawCustomer();
+      if (removed) notice(UNAVAILABLE_MSG);
     }, function () {
       drawCustomer();
       notice('مش قادرين نحمّل المنيو دلوقتي. جرب تاني بعد شوية.');
@@ -134,9 +137,19 @@
 
   function loadMenu() {
     return SD.selectAnon(MENU_PATH).then(function (rows) {
-      st.menu = SD.buildMenuSections(rows);
+      st.menu = SD.availableSections(SD.buildMenuSections(rows));
       return st.menu;
     });
+  }
+
+  // Removes cart lines whose item is no longer on the (available) menu. Returns how many were removed.
+  function dropUnavailableLines() {
+    if (!st || !st.menu) return 0;
+    var before = st.g.cart.length;
+    st.g.cart = st.g.cart.filter(function (line) { return !!findItem(line.menu_item_id); });
+    var removed = before - st.g.cart.length;
+    if (removed) saveGuest(st.g);
+    return removed;
   }
 
   function findItem(id) {
@@ -161,9 +174,7 @@
               (item.subheading ? '<small>' + esc(item.subheading) + '</small>' : '') +
               (item.description_ar ? '<small>' + esc(item.description_ar) + '</small>' : '') +
               '</div><strong>' + money(item.price) + ' ج.م</strong>' +
-              (item.available
-                ? '<button class="add" type="button" data-act="add" data-id="' + esc(item.id) + '">+</button>'
-                : '<span class="muted">غير متاح الآن</span>') +
+              '<button class="add" type="button" data-act="add" data-id="' + esc(item.id) + '">+</button>' +
               '</article>';
           }).join('') + '</section>';
       }).join('');
@@ -235,7 +246,7 @@
 
   function addToCart(id) {
     var item = findItem(id);
-    if (!item || !item.available) { notice('الصنف ده مش متاح دلوقتي.'); return; }
+    if (!item) { notice('الصنف ده مش متاح دلوقتي.'); return; }
     var cart = st.g.cart;
     var line = null;
     for (var i = 0; i < cart.length; i++) { if (cart[i].menu_item_id === id) line = cart[i]; }
@@ -256,6 +267,7 @@
   }
 
   function placeMessage(err) {
+    if (err.code === 'P0001') return UNAVAILABLE_MSG;
     if (err.status === 0) return 'مفيش اتصال بالإنترنت. السلة لسه موجودة، جرب تاني.';
     if (err.code === '22023') return 'في خطأ في السلة. امسحها وجرب تاني.';
     if (err.code === '22001') return 'الملاحظة طويلة شوية. اختصرها وجرب تاني.';
@@ -271,18 +283,49 @@
     try {
       lines = SD.buildOrderLines(st.g.cart);
     } catch (e) {
-      notice('في خطأ في السلة. امسحها وجرب تاني.');
-      if (window.SkyownCartUI) SkyownCartUI.failed('في خطأ في السلة. امسحها وجرب تاني.');
+      failNow('في خطأ في السلة. امسحها وجرب تاني.');
       return;
     }
     if (!lines.length) {
-      notice('ضيف صنف للسلة الأول.');
-      if (window.SkyownCartUI) SkyownCartUI.failed('ضيف صنف للسلة الأول.');
+      failNow('ضيف صنف للسلة الأول.');
       return;
     }
     busy = true;
-    notice('جاري إرسال الطلب...');
+    notice('جاري التأكد من المنيو...');
     var qr = st.qr;
+    // Refresh the menu first, so an item that was switched off is removed from the cart before anything is sent.
+    // If the refresh itself fails, the order still goes; the server refuses unavailable items anyway.
+    loadMenu().then(function () { return dropUnavailableLines(); }, function () { return -1; }).then(function (removed) {
+      if (!st) { busy = false; return; }
+      if (removed > 0) {
+        busy = false;
+        drawCustomer();
+        failNow(UNAVAILABLE_MSG);
+        return;
+      }
+      try {
+        lines = SD.buildOrderLines(st.g.cart);
+      } catch (e) {
+        busy = false;
+        failNow('في خطأ في السلة. امسحها وجرب تاني.');
+        return;
+      }
+      if (!lines.length) {
+        busy = false;
+        failNow('ضيف صنف للسلة الأول.');
+        return;
+      }
+      notice('جاري إرسال الطلب...');
+      submitOrder(qr, lines, cleanNote);
+    });
+  }
+
+  function failNow(text) {
+    notice(text);
+    if (window.SkyownCartUI) SkyownCartUI.failed(text);
+  }
+
+  function submitOrder(qr, lines, cleanNote) {
     SD.rpcAnon('guest_place_order', {
       p_qr_token: qr,
       p_guest_id: st.g.guestId,
@@ -312,15 +355,11 @@
         return;
       }
       if (err.code === 'P0001') {
-        notice('صنف أو أكتر مش متاح دلوقتي. هنشيله من السلة.');
+        // The menu changed while the guest was ordering: refresh it and take the switched-off items out of the cart.
         loadMenu().then(function () {
-          st.g.cart = st.g.cart.filter(function (line) {
-            var item = findItem(line.menu_item_id);
-            return item && item.available;
-          });
-          saveGuest(st.g);
+          dropUnavailableLines();
           drawCustomer();
-          notice('صنف أو أكتر مش متاح دلوقتي واتشال من السلة. راجع طلبك وابعته تاني.');
+          notice(UNAVAILABLE_MSG);
         }, function () {
           notice('مش قادرين نحدّث المنيو دلوقتي.');
         });
