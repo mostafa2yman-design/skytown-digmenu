@@ -7,7 +7,6 @@
 //   visible() -> boolean                      show the button at all (false when the page is locked)
 //   anchor()  -> element                      the bottom order bar the button sits above
 //   step(id, delta), remove(id), send()       change the cart / submit (each mode keeps its own rules)
-//   note      -> string                       optional short note shown in the sheet
 // The bottom bar has an element with id="cartHint": this file fills it with the choosing / sent text.
 // The elements live in <body>, outside #root, so re-rendering the menu does not remove them.
 (function (root) {
@@ -47,7 +46,7 @@
       '<header class="cart-sheet-head"><h2 id="cartSheetTitle">سلة الطلب</h2>' +
       '<button type="button" class="cart-close" data-act="close">إغلاق</button></header>' +
       '<div class="cart-sheet-body"></div>' +
-      '<footer class="cart-sheet-foot"><p class="cart-sheet-note" hidden></p>' +
+      '<footer class="cart-sheet-foot">' +
       '<label class="cart-note-field"><span>ملاحظة للمطبخ (اختياري)</span>' +
       '<textarea class="cart-note-input" rows="2" maxlength="' + L.NOTE_MAX + '" placeholder="' + esc(L.NOTE_PLACEHOLDER) + '"></textarea></label>' +
       '<small class="cart-note-count" aria-live="off"></small>' +
@@ -222,9 +221,6 @@
       '<div class="cart-grand"><span>إجمالي فاتورتك</span><b>' + L.formatEgp(grand) + ' ج.م</b></div>' +
       '</div>';
 
-    var note = sheet.querySelector('.cart-sheet-note');
-    note.textContent = adapter.note || '';
-    note.hidden = !adapter.note;
     sheet.querySelector('.cart-send').disabled = !lines.length || busy;
   }
 

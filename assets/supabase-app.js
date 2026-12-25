@@ -235,8 +235,7 @@
         notice('');
         paintCart();
       },
-      send: function (note) { sendOrder(note); },
-      note: 'الأسعار هنا تقديرية. السيرفر هو اللي بيحسب السعر النهائي، والإجمالي المؤكد بيظهر بعد الإرسال.'
+      send: function (note) { sendOrder(note); }
     });
   }
 

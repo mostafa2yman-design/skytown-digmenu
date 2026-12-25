@@ -27,7 +27,6 @@
 .cart-totals span{color:#5f7267}
 .cart-grand{font-size:16px;padding-top:8px;border-top:1px dashed #d5ddd4}
 .cart-sheet-foot{display:grid;gap:8px;padding:12px 18px calc(16px + env(safe-area-inset-bottom,0px));border-top:1px solid #e6eae3}
-.cart-sheet-note{margin:0;font-size:12px;color:#65776c}
 .cart-sheet-status{margin:0;font-size:12px;color:#955a1c}
 .cart-sheet-status:empty{display:none}
 .cart-send{width:100%}
