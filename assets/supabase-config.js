@@ -11,6 +11,6 @@
 // banner is shown. Fill in only one of the two and the app stops with a setup message (on purpose,
 // so a half-finished setup never silently falls back).
 window.SKYOWN_SUPABASE = {
-  url: '',
-  anonKey: ''
+  url: ''https://nrinmofegxfhlfolsvrx.supabase.co
+  anonKey: ''sb_publishable_ZUuOrnKSOzP-jQvvxTs6Lw_ndImHBzP
 };
