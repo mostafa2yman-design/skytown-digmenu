@@ -223,6 +223,11 @@
     });
   }
 
+  // Calls a database function as the signed-in staff user. Errors keep their SQLSTATE code.
+  function staffRpc(name, args) {
+    return authed('POST', '/rest/v1/rpc/' + name, { body: args || {} });
+  }
+
   // ---- pure helpers (also used by the tests) ----
 
   var NEXT_ITEM = { 'new': 'preparing', 'preparing': 'ready', 'ready': 'served' };
@@ -311,6 +316,7 @@
     staffGet: staffGet,
     staffPatch: staffPatch,
     staffPost: staffPost,
+    staffRpc: staffRpc,
     nextItemStatus: nextItemStatus,
     orderStatusFrom: orderStatusFrom,
     buildMenuSections: buildMenuSections,
