@@ -16,8 +16,10 @@
   var L = root.SkyownCartLogic;
   var doc = root.document;
   var adapter = null;
-  var wrap = null, fab = null, sheet = null;
+  var wrap = null, fab = null, sheet = null, toastEl = null, toastTimer = null;
   var isOpen = false;
+  var busy = false;        // true from the moment the guest confirms until the send succeeds or fails
+  var pendingNote = '';    // the cleaned note the guest saw in the confirmation
 
   function esc(s) {
     return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
@@ -46,13 +48,128 @@
       '<button type="button" class="cart-close" data-act="close">إغلاق</button></header>' +
       '<div class="cart-sheet-body"></div>' +
       '<footer class="cart-sheet-foot"><p class="cart-sheet-note" hidden></p>' +
+      '<label class="cart-note-field"><span>ملاحظة للمطبخ (اختياري)</span>' +
+      '<textarea class="cart-note-input" rows="2" maxlength="' + L.NOTE_MAX + '" placeholder="' + esc(L.NOTE_PLACEHOLDER) + '"></textarea></label>' +
+      '<small class="cart-note-count" aria-live="off"></small>' +
       '<p class="cart-sheet-status" role="status"></p>' +
       '<button type="button" class="primary cart-send" data-act="send">إرسال الطلب للمطبخ</button></footer>' +
+      '<div class="cart-confirm" hidden role="alertdialog" aria-modal="true" aria-labelledby="cartConfirmTitle" aria-describedby="cartConfirmWarm">' +
+      '<div class="cart-confirm-box"><h3 id="cartConfirmTitle">نبعت الطلب ده للمطبخ؟</h3>' +
+      '<ul class="cart-confirm-items"></ul>' +
+      '<p class="cart-confirm-note" hidden></p>' +
+      '<p class="cart-confirm-warm" id="cartConfirmWarm"></p>' +
+      '<div class="cart-confirm-actions">' +
+      '<button type="button" class="primary" data-act="confirm">' + esc(L.CONFIRM_YES) + '</button>' +
+      '<button type="button" data-act="back">' + esc(L.CONFIRM_BACK) + '</button></div>' +
+      '</div></div>' +
       '</section>';
     doc.body.appendChild(sheet);
+    sheet.querySelector('.cart-note-input').addEventListener('input', updateNoteCount);
     sheet.addEventListener('click', onSheetClick);
     sheet.addEventListener('keydown', onSheetKey);
     root.addEventListener('resize', fit);
+  }
+
+  function noteBox() {
+    return sheet.querySelector('.cart-note-input');
+  }
+
+  function updateNoteCount() {
+    var left = L.noteRemaining(noteBox().value);
+    sheet.querySelector('.cart-note-count').textContent = 'باقي ' + left + ' حرف';
+  }
+
+  function confirmEl() {
+    return sheet.querySelector('.cart-confirm');
+  }
+
+  function isConfirming() {
+    return !!sheet && !confirmEl().hidden;
+  }
+
+  // Step 1 of sending: show the friendly confirmation with the items and the note. Nothing is sent yet.
+  function openConfirm() {
+    if (busy || !adapter) return;
+    var summary = L.buildConfirmSummary(adapter.lines(), noteBox().value);
+    if (!summary.items.length) return;
+    pendingNote = summary.note;
+    var box = confirmEl();
+    box.querySelector('.cart-confirm-items').innerHTML = summary.items.map(function (item) {
+      return '<li><b>' + esc(item.name) + '</b><span>× ' + item.qty + '</span></li>';
+    }).join('');
+    var noteLine = box.querySelector('.cart-confirm-note');
+    noteLine.textContent = summary.hasNote ? 'ملاحظتك: ' + summary.note : '';
+    noteLine.hidden = !summary.hasNote;
+    box.querySelector('.cart-confirm-warm').textContent = summary.warm;
+    setConfirmBusy(false);
+    box.hidden = false;
+    box.querySelector('[data-act="confirm"]').focus();
+  }
+
+  function backToEdit() {
+    if (busy) return;
+    confirmEl().hidden = true;
+    noteBox().focus();
+  }
+
+  // Step 2: the guest pressed "أيوه". Sent once; a second press while waiting does nothing.
+  function confirmSend() {
+    if (busy || !adapter) return;
+    busy = true;
+    setConfirmBusy(true);
+    setStatus('');
+    adapter.send(pendingNote);
+  }
+
+  function setConfirmBusy(on) {
+    var buttons = confirmEl().querySelectorAll('button');
+    for (var i = 0; i < buttons.length; i++) buttons[i].disabled = on;
+    confirmEl().setAttribute('aria-busy', on ? 'true' : 'false');
+  }
+
+  // Called by the mode after the order reached the kitchen: clears the note, closes the sheet, shows a toast.
+  function sent() {
+    busy = false;
+    pendingNote = '';
+    if (noteBox()) { noteBox().value = ''; updateNoteCount(); }
+    if (sheet) confirmEl().hidden = true;
+    close();
+    toast(L.TOAST_SENT);
+  }
+
+  // Called by the mode when the send did not work. The note stays in the box so nothing is lost.
+  function failed(text) {
+    busy = false;
+    pendingNote = '';
+    if (!sheet) return;
+    setConfirmBusy(false);
+    confirmEl().hidden = true;
+    setStatus(text || L.NOTE_FAILED);
+    if (isOpen) noteBox().focus();
+  }
+
+  // The bottom bar's send button: opens the sheet straight on the confirmation. Nothing is sent from here.
+  function startSend() {
+    if (!adapter || wrap.hidden) return;
+    if (!isOpen) openSheet();
+    if (!(adapter.lines() || []).length) { setStatus('ضيف صنف للسلة الأول.'); return; }
+    openConfirm();
+  }
+
+  function toast(text) {
+    if (!doc.body) return;
+    if (!toastEl) {
+      toastEl = doc.createElement('div');
+      toastEl.className = 'cart-toast';
+      toastEl.setAttribute('role', 'status');
+      toastEl.setAttribute('aria-live', 'polite');
+      toastEl.hidden = true;
+      doc.body.appendChild(toastEl);
+    }
+    toastEl.textContent = text;
+    toastEl.hidden = false;
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { toastEl.hidden = true; }, 3500);
   }
 
   function pageRoot() {
@@ -108,7 +225,7 @@
     var note = sheet.querySelector('.cart-sheet-note');
     note.textContent = adapter.note || '';
     note.hidden = !adapter.note;
-    sheet.querySelector('.cart-send').disabled = !lines.length;
+    sheet.querySelector('.cart-send').disabled = !lines.length || busy;
   }
 
   // Re-renders the sheet and puts the focus back on the same control, so keyboard users are not dropped.
@@ -169,6 +286,7 @@
     ensureDom();
     isOpen = true;
     renderSheet();
+    updateNoteCount();
     sheet.hidden = false;
     var page = pageRoot();
     if (page) { page.inert = true; page.setAttribute('aria-hidden', 'true'); }
@@ -180,6 +298,7 @@
   function close() {
     if (!isOpen) return;
     isOpen = false;
+    confirmEl().hidden = true;
     sheet.hidden = true;
     var page = pageRoot();
     if (page) { page.inert = false; page.removeAttribute('aria-hidden'); }
@@ -203,17 +322,21 @@
     else if (act === 'inc') { adapter.step(id, 1); refresh(); }
     else if (act === 'dec') { adapter.step(id, -1); refresh(); }
     else if (act === 'rm') { adapter.remove(id); refresh(); }
-    else if (act === 'send' && !button.disabled) adapter.send();
+    else if (act === 'send' && !button.disabled) openConfirm();
+    else if (act === 'confirm') confirmSend();
+    else if (act === 'back') backToEdit();
   }
 
   function onSheetKey(e) {
     if (e.key === 'Escape') {
       e.preventDefault();
-      close();
+      if (isConfirming()) backToEdit();
+      else close();
       return;
     }
     if (e.key !== 'Tab') return;
-    var items = sheet.querySelectorAll('.cart-sheet-panel button:not([disabled])');
+    var scope = isConfirming() ? confirmEl() : sheet.querySelector('.cart-sheet-panel');
+    var items = scope.querySelectorAll('button:not([disabled])');
     if (!items.length) return;
     var first = items[0], last = items[items.length - 1];
     var active = doc.activeElement;
@@ -244,6 +367,10 @@
     refresh: refresh,
     unmount: unmount,
     close: close,
-    status: setStatus
+    status: setStatus,
+    sent: sent,
+    failed: failed,
+    startSend: startSend,
+    toast: toast
   };
 })(typeof window !== 'undefined' ? window : globalThis);

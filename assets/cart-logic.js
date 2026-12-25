@@ -76,6 +76,48 @@
     return { show: true, text: num(cartCount) > 0 ? HINT_SENT_MORE : HINT_SENT };
   }
 
+  // Optional note the guest writes for the kitchen (e.g. "من غير بصل").
+  // Counted in characters (code points), the same way the database counts them.
+  var NOTE_MAX = 200;
+  var NOTE_PLACEHOLDER = 'ملاحظة على الطلب (مثلاً: من غير بصل)';
+  var CONFIRM_YES = 'أيوه، ابعت للمطبخ';
+  var CONFIRM_BACK = 'رجوع للتعديل';
+  var CONFIRM_WARM = 'راجع الطلب قبل ما نبعته. لو كله تمام اضغط "أيوه"، ولو عايز تغيّر حاجة ارجع وعدّلها.';
+  var TOAST_SENT = 'تمام، طلبك وصل المطبخ ✅';
+  var NOTE_FAILED = 'طلبك ما اتبعتش. ملاحظتك لسه مكتوبة هنا، جرّب تاني.';
+
+  // Trims the note, removes control characters (tabs and new lines are kept) and cuts it to NOTE_MAX characters.
+  function normalizeNote(text) {
+    var s = String(text == null ? '' : text).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, '').trim();
+    var chars = Array.from(s);
+    return chars.length > NOTE_MAX ? chars.slice(0, NOTE_MAX).join('').trim() : s;
+  }
+
+  // How many characters are still free for the note (for the small counter under the box).
+  function noteRemaining(text) {
+    return NOTE_MAX - Array.from(String(text == null ? '' : text)).length;
+  }
+
+  // What the confirmation sheet shows: items as name and quantity, the cleaned note, and a warm line.
+  // lines: [{name, qty}] from the cart. Lines with no name or a quantity below 1 are left out.
+  function buildConfirmSummary(lines, note) {
+    var items = [];
+    (lines || []).forEach(function (line) {
+      var qty = Math.floor(num(line && line.qty));
+      var name = String(line && line.name != null ? line.name : '').trim();
+      if (qty > 0 && name) items.push({ name: name, qty: qty });
+    });
+    var count = items.reduce(function (sum, item) { return sum + item.qty; }, 0);
+    var clean = normalizeNote(note);
+    return {
+      items: items,
+      count: count,
+      note: clean,
+      hasNote: clean.length > 0,
+      warm: CONFIRM_WARM
+    };
+  }
+
   var api = {
     lineTotal: lineTotal,
     totals: totals,
@@ -85,6 +127,16 @@
     formatEgp: formatEgp,
     buttonState: buttonState,
     hintState: hintState,
+    normalizeNote: normalizeNote,
+    noteRemaining: noteRemaining,
+    buildConfirmSummary: buildConfirmSummary,
+    NOTE_MAX: NOTE_MAX,
+    NOTE_PLACEHOLDER: NOTE_PLACEHOLDER,
+    CONFIRM_YES: CONFIRM_YES,
+    CONFIRM_BACK: CONFIRM_BACK,
+    CONFIRM_WARM: CONFIRM_WARM,
+    TOAST_SENT: TOAST_SENT,
+    NOTE_FAILED: NOTE_FAILED,
     HINT_CHOOSING: HINT_CHOOSING,
     HINT_SENT_MORE: HINT_SENT_MORE,
     HINT_SENT: HINT_SENT

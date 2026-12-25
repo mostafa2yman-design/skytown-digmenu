@@ -50,3 +50,22 @@
 #notice:not([hidden]){margin:10px 0}
 
 .guest-tag{margin:0 0 6px;font-size:13px;color:#52655a}.guest-tag b{color:#2b4836}
+
+/* Order note box and confirmation sheet (cart-ui.js) */
+.cart-note-field{display:grid;gap:6px;font-size:13px;font-weight:700;color:#293a32}
+.cart-note-input{width:100%;border:1px solid #d5ddd4;border-radius:11px;padding:10px 12px;font:inherit;font-size:14px;font-weight:400;background:#fff;resize:vertical;min-height:52px}
+.cart-note-count{font-size:11px;color:#718076;justify-self:end}
+.cart-confirm{position:absolute;inset:0;z-index:2;display:flex;align-items:flex-end;justify-content:center;background:rgba(20,30,25,.35);border-radius:18px 18px 0 0;overflow:hidden}
+.cart-confirm[hidden]{display:none}
+.cart-confirm-box{width:100%;background:#fff;border-radius:18px 18px 0 0;padding:18px 18px calc(18px + env(safe-area-inset-bottom,0px));max-height:88vh;overflow:auto;display:grid;gap:12px}
+.cart-confirm-box h3{margin:0;font-size:18px;color:#293a32}
+.cart-confirm-items{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+.cart-confirm-items li{display:flex;justify-content:space-between;gap:10px;padding:8px 0;border-bottom:1px solid #e6eae3;font-size:15px}
+.cart-confirm-note{margin:0;background:#f1f7f2;border-radius:11px;padding:10px 12px;font-size:14px;color:#26362d;white-space:pre-wrap;overflow-wrap:anywhere}
+.cart-confirm-warm{margin:0;font-size:13px;line-height:1.7;color:#4d6255}
+.cart-confirm-actions{display:grid;gap:8px}
+.cart-confirm-actions button{width:100%}
+.cart-confirm button:disabled{opacity:.6;cursor:default}
+.cart-toast{position:fixed;top:84px;left:50%;transform:translateX(-50%);z-index:40;width:max-content;max-width:min(92%,420px);background:#293a32;color:#f4f4e9;padding:12px 18px;border-radius:14px;font-size:14px;font-weight:700;text-align:center;box-shadow:0 8px 24px rgba(0,0,0,.2)}
+.cart-toast[hidden]{display:none}
+.sent-order-note{margin:0 0 9px;font-size:13px;color:#4d6255;background:#f1f7f2;border-radius:10px;padding:8px 10px;white-space:pre-wrap;overflow-wrap:anywhere}
