@@ -7,9 +7,10 @@
 
   var SD = window.SkyownDb;
   var L = window.SkyownWaiterLogic;
+  var GL = window.SkyownGuestLabel;
   var root = document.getElementById('root');
   if (!root) return;
-  if (!SD || !L) {
+  if (!SD || !L || !GL) {
     root.innerHTML = '<main class="app"><section class="welcome"><h1>الصفحة مش جاهزة</h1><p>حدّث الصفحة وجرب تاني.</p></section></main>';
     return;
   }
@@ -146,6 +147,7 @@
     }).join('');
     return '<article class="ticket wt-order"><header><b>' + esc(timeOf(o.placed_at)) + '</b>' +
       '<span class="badge ' + badgeFor(o.status) + '">' + esc(ORDER_LABELS[o.status] || '') + '</span></header>' +
+      '<p class="guest-tag">الضيف: <b>' + esc(GL.guestLabel(o)) + '</b></p>' +
       '<ul class="wt-items">' + items + '</ul>' +
       (o.guest_note ? '<p class="muted">ملاحظة: ' + esc(o.guest_note) + '</p>' : '') + '</article>';
   }
@@ -281,7 +283,7 @@
     var id = st.sessionId;
     if (!id) return Promise.resolve();
     return Promise.all([
-      SD.staffGet('/rest/v1/orders?select=id,status,placed_at,guest_note,order_items(item_name_ar,item_name_en,quantity,status,unit_price_egp,kitchen_note)' +
+      SD.staffGet('/rest/v1/orders?select=id,status,placed_at,guest_note,guests(display_name),order_items(item_name_ar,item_name_en,quantity,status,unit_price_egp,kitchen_note)' +
         '&session_id=eq.' + id + '&status=neq.cancelled&order=placed_at.asc&limit=200'),
       SD.staffGet('/rest/v1/table_session_overview?select=is_open,order_count,total_egp&session_id=eq.' + id)
     ]).then(function (r) {

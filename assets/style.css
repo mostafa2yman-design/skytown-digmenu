@@ -48,3 +48,5 @@
 .ticket .order li button{margin-inline-start:auto}
 #notice[hidden]{display:none}
 #notice:not([hidden]){margin:10px 0}
+
+.guest-tag{margin:0 0 6px;font-size:13px;color:#52655a}.guest-tag b{color:#2b4836}

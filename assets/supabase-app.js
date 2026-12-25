@@ -5,8 +5,9 @@
   'use strict';
 
   var SD = window.SkyownDb;
+  var GL = window.SkyownGuestLabel;
   var root = document.getElementById('root');
-  if (!SD || !root) return;
+  if (!SD || !GL || !root) return;
 
   var isKitchen = location.pathname.toLowerCase().endsWith('kitchen.html');
   var GUEST_KEY = 'skyown-db-guest-v1';
@@ -321,7 +322,7 @@
     var orders = st.orders || [];
     var cards = orders.map(function (o) {
       var items = o.items || [];
-      return '<article class="sent-order"><header><div><b>الطالب: ' + esc(o.guest_name) + '</b><small>' + timeOf(o.placed_at) + '</small></div>' +
+      return '<article class="sent-order"><header><div><b>الطالب: ' + esc(GL.guestLabel(o)) + '</b><small>' + timeOf(o.placed_at) + '</small></div>' +
         '<span class="badge ' + badgeFor(o.status) + '">' + esc(ORDER_LABELS[o.status] || o.status) + '</span></header><ul>' +
         items.map(function (it) {
           return '<li><span>' + it.quantity + ' × ' + esc(it.name_ar) + '</span><b>' + esc(ITEM_LABELS[it.status] || it.status) + '</b></li>';
@@ -509,9 +510,8 @@
   }
 
   function orderHtml(o) {
-    var guest = one(o.guests) || {};
     var items = o.order_items || [];
-    return '<div class="order"><h3>' + esc(guest.display_name || 'ضيف') + ' <small>· ' + timeOf(o.placed_at) + '</small>' +
+    return '<div class="order"><h3>' + esc(GL.guestLabel(o)) + ' <small>· ' + timeOf(o.placed_at) + '</small>' +
       '<span class="badge ' + badgeFor(o.status) + '">' + esc(ORDER_LABELS[o.status] || o.status) + '</span></h3>' +
       (o.guest_note ? '<p class="muted">ملاحظة: ' + esc(o.guest_note) + '</p>' : '') +
       '<ul>' + items.map(function (it) {
