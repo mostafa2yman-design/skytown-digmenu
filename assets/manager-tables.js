@@ -14,7 +14,7 @@
   if (!SD || !T || !root) return;
 
   var isPrint = (document.body && document.body.getAttribute('data-page')) === 'print';
-  var TABLES_PATH = '/rest/v1/dining_tables?select=id,table_number,is_active,qr_token&order=table_number.asc';
+  var TABLES_PATH = '/rest/v1/dining_tables?select=id,table_number,is_active,qr_token&deleted_at=is.null&order=table_number.asc';
   var SESSIONS_PATH = '/rest/v1/table_sessions?select=id,table_id,opened_at,closed_at&closed_at=is.null';
   var OPEN_SUMMARY_PATH = '/rest/v1/table_session_overview?select=session_id,table_id,opened_at,order_count,total_egp&closed_at=is.null&limit=500';
   var ME_PATH = '/rest/v1/staff_members?select=display_name,role,restaurant_id&is_active=eq.true&auth_user_id=eq.';
@@ -34,6 +34,7 @@
   var sheetSeq = 0;
   var sheetOpen = false;
   var keyBound = false;
+  var editingId = null; // table whose number is being changed (inline form), or null
 
   function esc(s) {
     return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
@@ -174,9 +175,9 @@
     var addForm = can
       ? '<section class="manager-panel"><div class="panel-head"><h2>إضافة طاولة</h2></div>' +
         '<form class="inline-form" id="addTable"><label>رقم الطاولة' +
-        '<input name="num" maxlength="16" required autocomplete="off" placeholder="مثال: 12"></label>' +
+        '<input name="num" maxlength="16" required autocomplete="off" inputmode="numeric" placeholder="مثال: 12"></label>' +
         '<button class="primary" type="submit">إضافة الطاولة</button></form>' +
-        '<p class="muted">بيتعمل كود QR خاص للطاولة دي تلقائي.</p></section>'
+        '<p class="muted">الرقم أرقام إنجليزي بس (من 0 لحد 9). بيتعمل كود QR خاص للطاولة دي تلقائي.</p></section>'
       : '<p class="muted">إنت داخل كموظف، تقدر تشوف الطاولات بس. الإضافة والتوقيف للمالك أو المدير.</p>';
 
     frame('<section class="dashhead"><span class="eyebrow">TABLES</span><h1>الطاولات</h1>' +
@@ -214,6 +215,9 @@
     else if (act === 'show') showQr(id);
     else if (act === 'hideqr') { root.querySelector('#qrPanel').hidden = true; }
     else if (act === 'toggle') toggle(id);
+    else if (act === 'edit') { editingId = id; paintRows(); }
+    else if (act === 'canceledit') { editingId = null; paintRows(); }
+    else if (act === 'delete') removeTable(id);
     else if (act === 'details') openSheet(id);
     else if (act === 'closesheet') closeSheet();
   }
@@ -276,6 +280,14 @@
     }
     var can = T.canConfigure(staff.role);
     el.innerHTML = views.map(function (v) {
+      if (can && editingId === v.id) {
+        return '<article class="table-row edit-row"><form class="inline-form edit-form" data-edit="' + esc(v.id) + '">' +
+          '<label>رقم الطاولة الجديد<input name="num" maxlength="16" required autocomplete="off" inputmode="numeric" value="' +
+          esc(v.number) + '"></label>' +
+          '<button class="primary" type="submit">حفظ الرقم</button>' +
+          '<button class="switch-guest" type="button" data-act="canceledit">إلغاء</button>' +
+          '</form><p class="muted">الكود (QR) بتاع الطاولة مش هيتغيّر.</p></article>';
+      }
       var when = v.sessionOpenedAt ? ' · من ' + esc(timeOf(v.sessionOpenedAt)) : '';
       var marker = '';
       if (v.hasSession) {
@@ -293,11 +305,18 @@
         '<div class="table-actions">' +
         '<button class="switch-guest" type="button" data-act="show" data-id="' + esc(v.id) + '">الكود والرابط</button>' +
         (can
-          ? '<button class="' + (v.isActive ? 'danger-button' : 'primary') + '" type="button" data-act="toggle" data-id="' +
-            esc(v.id) + '">' + (v.isActive ? 'توقيف الطاولة' : 'تفعيل الطاولة') + '</button>'
+          ? '<button class="switch-guest" type="button" data-act="edit" data-id="' + esc(v.id) + '">تعديل الرقم</button>' +
+            '<button class="' + (v.isActive ? 'danger-button' : 'primary') + '" type="button" data-act="toggle" data-id="' +
+            esc(v.id) + '">' + (v.isActive ? 'توقيف الطاولة' : 'تفعيل الطاولة') + '</button>' +
+            '<button class="danger-button" type="button" data-act="delete" data-id="' + esc(v.id) + '">امسح الطاولة</button>'
           : '') +
         '</div></article>';
     }).join('');
+    el.querySelectorAll('form[data-edit]').forEach(function (f) {
+      f.onsubmit = function (e) { e.preventDefault(); saveRename(f.getAttribute('data-edit'), f); };
+    });
+    var focusIn = el.querySelector('.edit-form input');
+    if (focusIn) focusIn.focus();
   }
 
   // ---------- open-table details sheet ----------
@@ -454,6 +473,65 @@
     }, function (err) {
       busy = false;
       notice(T.errorText(err, 'toggle'));
+    });
+  }
+
+  // ---------- rename and delete (owner and manager only; the database checks again) ----------
+
+  function saveRename(id, form) {
+    if (busy) return;
+    var v = findView(id);
+    var input = form.querySelector('input[name=num]');
+    if (!v || !input) return;
+    var check = T.checkTableNumber(input.value);
+    if (!check.ok) { notice(T.numberProblemText(check.reason)); input.focus(); return; }
+    if (check.value === v.number) {
+      editingId = null;
+      paintRows();
+      notice('الرقم زي ما هو.');
+      return;
+    }
+    if (T.isDuplicateNumber(views, check.value)) {
+      notice('رقم الطاولة ده موجود قبل كده. اختار رقم تاني.');
+      input.focus();
+      return;
+    }
+    busy = true;
+    notice('جاري حفظ الرقم...');
+    SD.staffRpc('staff_rename_table', { p_table_id: id, p_table_number: check.value }).then(function () {
+      busy = false;
+      editingId = null;
+      return refresh().then(function () {
+        notice('الطاولة بقت ' + check.value + '. لو الكارت اتطبع قبل كده، الكود لسه شغال بس الرقم المكتوب عليه قديم، اطبعه تاني.');
+      });
+    }, function (err) {
+      busy = false;
+      if (err.status === 401) { SD.signOut(); loginScreen('انتهت الجلسة. سجّل دخول تاني.'); return; }
+      notice(T.errorText(err, 'rename'));
+      input.focus();
+    });
+  }
+
+  function removeTable(id) {
+    if (busy) return;
+    var v = findView(id);
+    if (!v) return;
+    if (v.hasSession) {
+      notice('فيه جلسة مفتوحة على الطاولة دي دلوقتي. اقفلها الأول وبعدين امسحها.');
+      return;
+    }
+    if (!window.confirm(T.deleteConfirmText(v.number))) return;
+    busy = true;
+    notice('جاري مسح الطاولة...');
+    SD.staffRpc('staff_delete_table', { p_table_id: id }).then(function (res) {
+      busy = false;
+      if (editingId === id) editingId = null;
+      var mode = res && res.mode === 'hidden' ? 'hidden' : 'deleted';
+      return refresh().then(function () { notice(T.deleteOutcomeText(mode, v.number)); });
+    }, function (err) {
+      busy = false;
+      if (err.status === 401) { SD.signOut(); loginScreen('انتهت الجلسة. سجّل دخول تاني.'); return; }
+      notice(T.errorText(err, 'delete'));
     });
   }
 

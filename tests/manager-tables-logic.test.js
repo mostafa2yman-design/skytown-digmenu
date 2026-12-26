@@ -81,22 +81,38 @@ test('isUsableToken accepts only tokens in the range the customer page accepts',
 
 // ---------- table number ----------
 
-test('checkTableNumber trims, squeezes spaces and keeps the value', () => {
-  same(T.checkTableNumber('  12   A '), { ok: true, value: '12 A' });
-  same(T.checkTableNumber('٣'), { ok: true, value: '٣' });
+test('checkTableNumber keeps English digits only, trimmed', () => {
+  same(T.checkTableNumber('  12  '), { ok: true, value: '12' });
+  same(T.checkTableNumber('007'), { ok: true, value: '007' });
+  same(T.checkTableNumber('1234567890123456'), { ok: true, value: '1234567890123456' });
 });
 
-test('checkTableNumber reports empty, too long and bad characters', () => {
+test('checkTableNumber reports empty, too long and anything that is not a digit', () => {
   same(T.checkTableNumber(''), { ok: false, reason: 'empty' });
   same(T.checkTableNumber('   '), { ok: false, reason: 'empty' });
   same(T.checkTableNumber('12345678901234567'), { ok: false, reason: 'too_long' });
-  same(T.checkTableNumber('16charactersxxxx'), { ok: true, value: '16charactersxxxx' });
-  same(T.checkTableNumber('16charactersxxxxx'), { ok: false, reason: 'too_long' });
-  same(T.checkTableNumber('5<b>'), { ok: false, reason: 'bad_chars' });
-  same(T.checkTableNumber('a"b'), { ok: false, reason: 'bad_chars' });
-  same(T.checkTableNumber("it's"), { ok: false, reason: 'bad_chars' });
-  same(T.checkTableNumber('a\\b'), { ok: false, reason: 'bad_chars' });
-  same(T.checkTableNumber('a\nb'), { ok: true, value: 'a b' });
+  same(T.checkTableNumber('VIP'), { ok: false, reason: 'not_digits' });
+  same(T.checkTableNumber('A1'), { ok: false, reason: 'not_digits' });
+  same(T.checkTableNumber('٣'), { ok: false, reason: 'not_digits' });
+  same(T.checkTableNumber('١٢'), { ok: false, reason: 'not_digits' });
+  same(T.checkTableNumber('1 2'), { ok: false, reason: 'not_digits' });
+  same(T.checkTableNumber('5<b>'), { ok: false, reason: 'not_digits' });
+  same(T.checkTableNumber('1.5'), { ok: false, reason: 'not_digits' });
+  same(T.checkTableNumber('-3'), { ok: false, reason: 'not_digits' });
+});
+
+test('numberProblemText explains each refusal in Arabic', () => {
+  assert.match(T.numberProblemText('not_digits'), /أرقام إنجليزي بس/);
+  assert.match(T.numberProblemText('too_long'), /16 رقم/);
+  assert.equal(T.numberProblemText('empty'), 'اكتب رقم الطاولة الأول.');
+});
+
+test('deleteConfirmText and deleteOutcomeText say what happens, without raw text', () => {
+  assert.match(T.deleteConfirmText('7'), /هتمسح الطاولة 7؟/);
+  assert.match(T.deleteConfirmText('7'), /الحسابات القديمة هتفضل محفوظة/);
+  assert.equal(T.deleteOutcomeText('deleted', '7'), 'الطاولة 7 اتمسحت.');
+  assert.match(T.deleteOutcomeText('hidden', '7'), /اتشالت من القايمة/);
+  assert.match(T.deleteOutcomeText('hidden', '7'), /محفوظة/);
 });
 
 test('isDuplicateNumber ignores case and extra spaces', () => {
@@ -191,8 +207,11 @@ test('errorText gives plain Arabic and never raw server text', () => {
   assert.match(T.errorText({ status: 403, reason: raw }, 'add'), /صاحب المطعم أو المدير/);
   assert.match(T.errorText({ code: '42501' }, 'add'), /صاحب المطعم أو المدير/);
   assert.match(T.errorText({ code: '23505' }, 'add'), /موجود قبل كده/);
-  assert.match(T.errorText({ code: '23514' }, 'add'), /16 حرف/);
-  assert.match(T.errorText({ code: '22001' }, 'add'), /16 حرف/);
+  assert.match(T.errorText({ code: '23514' }, 'add'), /أرقام إنجليزي بس/);
+  assert.match(T.errorText({ code: '22023' }, 'rename'), /أرقام إنجليزي بس/);
+  assert.match(T.errorText({ code: '22001' }, 'add'), /16 رقم/);
+  assert.match(T.errorText({ code: '55000' }, 'delete'), /جلسة مفتوحة/);
+  assert.match(T.errorText({ code: 'P0002' }, 'delete'), /مش موجودة/);
   assert.equal(T.errorText({ status: 400 }, 'signin'), 'الإيميل أو الباسورد غلط.');
   assert.equal(T.errorText({ status: 400 }, 'toggle'), 'حصلت مشكلة، جرب تاني.');
   assert.equal(T.errorText({ code: 'not_configured' }, 'load'), 'مفيش اتصال بالإنترنت دلوقتي. جرب تاني.');

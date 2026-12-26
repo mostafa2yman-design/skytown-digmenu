@@ -33,13 +33,33 @@
     return typeof token === 'string' && TOKEN_USABLE_RE.test(token);
   }
 
-  // Returns { ok: true, value } or { ok: false, reason } with reason empty | too_long | bad_chars.
+  // Table numbers are English digits only (0-9), 1 to 16 of them.
+  // Returns { ok: true, value } or { ok: false, reason } with reason empty | too_long | not_digits.
   function checkTableNumber(raw) {
-    var v = trim(raw).replace(/\s+/g, ' ');
+    var v = trim(raw);
     if (!v) return { ok: false, reason: 'empty' };
     if (v.length > MAX_NUMBER_LENGTH) return { ok: false, reason: 'too_long' };
-    if (/[\u0000-\u001f\u007f<>&"'\\]/.test(v)) return { ok: false, reason: 'bad_chars' };
+    if (!/^[0-9]+$/.test(v)) return { ok: false, reason: 'not_digits' };
     return { ok: true, value: v };
+  }
+
+  // Arabic text for a failed check from checkTableNumber.
+  function numberProblemText(reason) {
+    if (reason === 'too_long') return 'الرقم لازم يكون 16 رقم أو أقل.';
+    if (reason === 'not_digits') return 'الرقم لازم يكون أرقام إنجليزي بس (من 0 لحد 9).';
+    return 'اكتب رقم الطاولة الأول.';
+  }
+
+  // Confirmation text before a table is removed.
+  function deleteConfirmText(number) {
+    return 'هتمسح الطاولة ' + number + '؟ الكود بتاعها هيتقفل ومش هيشتغل تاني. ' +
+      'لو الطاولة ليها حسابات قديمة، هتتشال من القايمة بس والحسابات القديمة هتفضل محفوظة.';
+  }
+
+  // Result text after a delete. mode comes from staff_delete_table: 'deleted' or 'hidden'.
+  function deleteOutcomeText(mode, number) {
+    if (mode === 'hidden') return 'الطاولة ' + number + ' اتشالت من القايمة. حساباتها القديمة لسه محفوظة.';
+    return 'الطاولة ' + number + ' اتمسحت.';
   }
 
   // The customer link printed in the QR: <site folder>/index.html?qr=<token>.
@@ -122,7 +142,12 @@
       return 'الحساب ده مش مسموح له يعدّل الطاولات. الصلاحية لصاحب المطعم أو المدير بس.';
     }
     if (code === '23505') return 'رقم الطاولة ده موجود قبل كده. اختار رقم تاني.';
-    if (code === '23514' || code === '22001') return 'البيانات دي مش مقبولة. الرقم لازم يكون من 1 لحد 16 حرف.';
+    if (code === '23514' || code === '22023') {
+      return 'الرقم لازم يكون أرقام إنجليزي بس (من 0 لحد 9)، من 1 لحد 16 رقم.';
+    }
+    if (code === '22001') return 'الرقم طويل أوي. الرقم لازم يكون 16 رقم أو أقل.';
+    if (code === '55000') return 'فيه جلسة مفتوحة على الطاولة دي دلوقتي. اقفلها الأول وبعدين امسحها.';
+    if (code === 'P0002') return 'الطاولة دي مش موجودة دلوقتي. حدّث الصفحة وجرب تاني.';
     return 'حصلت مشكلة، جرب تاني.';
   }
 
@@ -140,6 +165,9 @@
     generateQrToken: generateQrToken,
     isUsableToken: isUsableToken,
     checkTableNumber: checkTableNumber,
+    numberProblemText: numberProblemText,
+    deleteConfirmText: deleteConfirmText,
+    deleteOutcomeText: deleteOutcomeText,
     customerLink: customerLink,
     sortTables: sortTables,
     buildTableViews: buildTableViews,
