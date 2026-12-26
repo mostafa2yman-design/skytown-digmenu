@@ -1,6 +1,9 @@
 (function () {
   'use strict';
 
+  // With the database connected, assets/manager-db.js draws the board instead.
+  if (window.SkyownDb && window.SkyownDb.mode() === 'db') return;
+
   var root = document.getElementById('managerRoot');
   var ORDER_KEY = 'skyown-orders-v1';
   var CONFIG_KEY = 'skyown-floor-config-v1';
@@ -118,7 +121,7 @@
 
     root.innerHTML = '<header class="top"><img src="assets/brand.png" alt="SKYOWN">' +
       '<div><b>SKYOWN</b><small>كافيه ومطعم ونادي فروسية</small></div>' +
-      '<nav><a href="kitchen.html">شاشة المطبخ</a><a href="./?table=01">منيو العميل</a></nav></header>' +
+      '</header>' +
       '<section class="dashhead"><span class="eyebrow">FLOOR OVERVIEW</span><h1>شاشة الإدارة</h1>' +
       '<p>متابعة مباشرة لطاولات الصالة والطلبات وحالة تقديمها.</p></section>' +
       '<section class="manager-stats"><article><span>عدد الطاولات المسجلة</span><b>' +

@@ -218,6 +218,28 @@ test('staffPatch with no returned rows means not allowed (403)', async () => {
   assert.equal(call.init.headers.Prefer, 'return=representation');
 });
 
+test('staffRpc posts the arguments to the function with the signed-in token', async () => {
+  const s = makeSandbox(VALID);
+  s.store.set('skyown-staff-session-v1', JSON.stringify({ access_token: 'AT', refresh_token: 'RT', expires_at: Date.now() + 3600000, user_id: 'u' }));
+  mockFetch(s, () => ({ status: 200, body: '"b1c2d3e4-0000-4000-8000-000000000000"' }));
+  const out = await s.SkyownDb.staffRpc('staff_open_session', { p_table_id: 'T1' });
+  assert.equal(out, 'b1c2d3e4-0000-4000-8000-000000000000');
+  const call = s.calls[0];
+  assert.equal(call.url, URL_OK + '/rest/v1/rpc/staff_open_session');
+  assert.equal(call.init.method, 'POST');
+  assert.equal(call.init.headers.Authorization, 'Bearer AT');
+  same(JSON.parse(call.init.body), { p_table_id: 'T1' });
+});
+
+test('staffRpc errors keep their SQLSTATE code and message', async () => {
+  const s = makeSandbox(VALID);
+  s.store.set('skyown-staff-session-v1', JSON.stringify({ access_token: 'AT', refresh_token: 'RT', expires_at: Date.now() + 3600000, user_id: 'u' }));
+  mockFetch(s, () => ({ status: 400, body: { code: 'P0001', message: 'All tables are busy right now' } }));
+  const err = await rejectionOf(s.SkyownDb.staffRpc('staff_open_session', { p_table_id: 'T1' }));
+  assert.equal(err.status, 400);
+  assert.equal(err.code, 'P0001');
+});
+
 test('staffPatch returns the changed rows', async () => {
   const s = makeSandbox(VALID);
   s.store.set('skyown-staff-session-v1', JSON.stringify({ access_token: 'AT', refresh_token: 'RT', expires_at: Date.now() + 3600000, user_id: 'u' }));
@@ -295,9 +317,30 @@ test('buildMenuSections maps items, prices and availability', () => {
   same(sections[1].items, []);
 });
 
-test('the config file has empty placeholders and no secret key', () => {
+test('availableSections keeps only available items and drops empty sections', () => {
+  const { SkyownDb } = makeSandbox(VALID);
+  const built = SkyownDb.buildMenuSections([
+    {
+      source_key: 'hot-drink', name_ar: 'مشروبات ساخنة', name_en: 'Hot drinks',
+      menu_items: [
+        { id: 'i1', name_ar: 'شاي', name_en: 'Tea', price_egp: '25.00', is_available: true },
+        { id: 'i2', name_ar: 'قهوة', name_en: 'Coffee', price_egp: '40', is_available: false }
+      ]
+    },
+    { source_key: 'sold', name_ar: 'مخلص', name_en: 'Sold out', menu_items: [{ id: 'i3', name_ar: 'عصير', name_en: 'Juice', price_egp: '30', is_available: false }] },
+    { source_key: 'empty', name_ar: 'فاضي', name_en: 'Empty', menu_items: null }
+  ]);
+  const shown = SkyownDb.availableSections(built);
+  assert.equal(shown.length, 1);
+  assert.equal(shown[0].key, 'hot-drink');
+  same(shown[0].items.map((it) => it.id), ['i1']);
+  assert.equal(built.length, 3, 'the input is not changed');
+  same(SkyownDb.availableSections(null), []);
+});
+
+test('the config file holds a project URL and an anon key, and no secret key', () => {
   const cfg = fs.readFileSync(path.join(__dirname, '..', 'assets', 'supabase-config.js'), 'utf8');
-  assert.ok(/url:\s*''/.test(cfg));
-  assert.ok(/anonKey:\s*''/.test(cfg));
+  assert.ok(/url:\s*'https:\/\/[a-z0-9]+\.supabase\.co'/.test(cfg));
+  assert.ok(/anonKey:\s*'(sb_publishable_[^']+|eyJ[^']+)'/.test(cfg));
   assert.ok(!/sb_secret_|service_role\s*['"]?\s*[:=]\s*['"][^'"]+/.test(cfg.replace(/NEVER put the service_role[^\n]*/g, '')));
 });

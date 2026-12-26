@@ -126,12 +126,21 @@
     }
   }
 
+  // Tells the page (assets/nav.js) that the staff session changed, so it can update without a reload.
+  function notifySession() {
+    try {
+      if (root.dispatchEvent && root.CustomEvent) root.dispatchEvent(new root.CustomEvent('skyown-session'));
+    } catch (e) { /* no event support */ }
+  }
+
   function saveSession(s) {
     try { root.localStorage.setItem(SESSION_KEY, JSON.stringify(s)); } catch (e) { /* storage off */ }
+    notifySession();
   }
 
   function clearSession() {
     try { root.localStorage.removeItem(SESSION_KEY); } catch (e) { /* storage off */ }
+    notifySession();
   }
 
   function tokenRequest(grant, body) {
@@ -211,6 +220,23 @@
     });
   }
 
+  // Inserts one row as the signed-in staff user. RLS rejects the insert for roles that
+  // may not configure the restaurant (PostgREST answers 403 with code 42501).
+  function staffPost(table, body) {
+    return authed('POST', '/rest/v1/' + table, {
+      body: body,
+      prefer: 'return=representation'
+    }).then(function (rows) {
+      if (!rows || !rows.length) throw makeErr(403, { code: 'forbidden', message: 'no rows created' });
+      return rows[0];
+    });
+  }
+
+  // Calls a database function as the signed-in staff user. Errors keep their SQLSTATE code.
+  function staffRpc(name, args) {
+    return authed('POST', '/rest/v1/rpc/' + name, { body: args || {} });
+  }
+
   // ---- pure helpers (also used by the tests) ----
 
   var NEXT_ITEM = { 'new': 'preparing', 'preparing': 'ready', 'ready': 'served' };
@@ -268,6 +294,17 @@
     return out;
   }
 
+  // Guests see only what can be ordered: available items, and sections that still have one.
+  function availableSections(sections) {
+    var out = [];
+    sections = sections || [];
+    for (var i = 0; i < sections.length; i++) {
+      var items = (sections[i].items || []).filter(function (it) { return it.available === true; });
+      if (items.length) out.push({ key: sections[i].key, name_ar: sections[i].name_ar, name_en: sections[i].name_en, items: items });
+    }
+    return out;
+  }
+
   // cart: [{menu_item_id, quantity, kitchen_note?}]. Prices are never sent (the server reads them).
   function buildOrderLines(cart) {
     var lines = [];
@@ -298,9 +335,12 @@
     loadSession: loadSession,
     staffGet: staffGet,
     staffPatch: staffPatch,
+    staffPost: staffPost,
+    staffRpc: staffRpc,
     nextItemStatus: nextItemStatus,
     orderStatusFrom: orderStatusFrom,
     buildMenuSections: buildMenuSections,
+    availableSections: availableSections,
     buildOrderLines: buildOrderLines,
     UUID_RE: UUID_RE
   };

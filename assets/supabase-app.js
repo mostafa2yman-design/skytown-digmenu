@@ -5,14 +5,16 @@
   'use strict';
 
   var SD = window.SkyownDb;
+  var GL = window.SkyownGuestLabel;
   var root = document.getElementById('root');
-  if (!SD || !root) return;
+  if (!SD || !GL || !root) return;
 
   var isKitchen = location.pathname.toLowerCase().endsWith('kitchen.html');
   var GUEST_KEY = 'skyown-db-guest-v1';
   var MENU_PATH = '/rest/v1/menu_categories?select=source_key,name_ar,name_en,sort_order,' +
     'menu_items(id,name_ar,name_en,price_egp,subheading,description_ar,sort_order,is_available)' +
-    '&is_active=eq.true&order=sort_order.asc&menu_items.order=sort_order.asc';
+    '&is_active=eq.true&menu_items.is_available=eq.true&order=sort_order.asc&menu_items.order=sort_order.asc';
+  var UNAVAILABLE_MSG = 'الصنف ده مش متاح دلوقتي. اتشال من السلة. راجع طلبك وابعته تاني.';
   var ORDERS_PATH = '/rest/v1/orders?select=id,status,placed_at,guest_note,session_id,' +
     'guests(display_name),table_sessions!inner(closed_at,dining_tables(table_number)),' +
     'order_items(id,item_name_ar,item_name_en,quantity,status,kitchen_note)' +
@@ -49,9 +51,11 @@
   }
   function notice(text) {
     var el = document.getElementById('notice');
-    if (!el) return;
-    el.textContent = text || '';
-    el.hidden = !text;
+    if (el) {
+      el.textContent = text || '';
+      el.hidden = !text;
+    }
+    if (window.SkyownCartUI) SkyownCartUI.status(text || '');
   }
   function stopTimer() { if (timer) { clearTimeout(timer); timer = null; } }
   function later(fn, ms) { stopTimer(); timer = setTimeout(fn, ms); }
@@ -91,6 +95,7 @@
   function joinScreen(qr, msg) {
     stopTimer();
     st = null;
+    if (window.SkyownCartUI) SkyownCartUI.unmount();
     frame('<section class="welcome"><span class="eyebrow">SKY TOWN · DIGITAL MENU</span>' +
       '<h1>أهلاً بيكم في Sky Town</h1><p>اكتب اسمك عشان نعرف مين طلب إيه.</p>' +
       '<form id="join"><label>اسمك<input name="name" required maxlength="60" autocomplete="given-name" placeholder="مثال: مريم"></label>' +
@@ -118,10 +123,12 @@
 
   function customerStart(qr, g) {
     stopTimer();
-    st = { qr: qr, g: g, menu: null, orders: [], orderError: false };
+    st = { qr: qr, g: g, menu: null, orders: null, orderError: false };
     drawCustomer();
     loadMenu().then(function () {
+      var removed = dropUnavailableLines();
       drawCustomer();
+      if (removed) notice(UNAVAILABLE_MSG);
     }, function () {
       drawCustomer();
       notice('مش قادرين نحمّل المنيو دلوقتي. جرب تاني بعد شوية.');
@@ -130,9 +137,19 @@
 
   function loadMenu() {
     return SD.selectAnon(MENU_PATH).then(function (rows) {
-      st.menu = SD.buildMenuSections(rows);
+      st.menu = SD.availableSections(SD.buildMenuSections(rows));
       return st.menu;
     });
+  }
+
+  // Removes cart lines whose item is no longer on the (available) menu. Returns how many were removed.
+  function dropUnavailableLines() {
+    if (!st || !st.menu) return 0;
+    var before = st.g.cart.length;
+    st.g.cart = st.g.cart.filter(function (line) { return !!findItem(line.menu_item_id); });
+    var removed = before - st.g.cart.length;
+    if (removed) saveGuest(st.g);
+    return removed;
   }
 
   function findItem(id) {
@@ -146,16 +163,6 @@
     return null;
   }
 
-  function cartSummary() {
-    var cart = (st && st.g.cart) || [];
-    var q = 0, total = 0;
-    for (var i = 0; i < cart.length; i++) {
-      q += cart[i].quantity;
-      total += cart[i].price * cart[i].quantity;
-    }
-    return q ? q + ' أصناف · تقديري ' + money(total) + ' ج.م' : 'السلة فاضية';
-  }
-
   function drawCustomer() {
     var g = st.g;
     var body = '';
@@ -167,9 +174,7 @@
               (item.subheading ? '<small>' + esc(item.subheading) + '</small>' : '') +
               (item.description_ar ? '<small>' + esc(item.description_ar) + '</small>' : '') +
               '</div><strong>' + money(item.price) + ' ج.م</strong>' +
-              (item.available
-                ? '<button class="add" type="button" data-act="add" data-id="' + esc(item.id) + '">+</button>'
-                : '<span class="muted">غير متاح الآن</span>') +
+              '<button class="add" type="button" data-act="add" data-id="' + esc(item.id) + '">+</button>' +
               '</article>';
           }).join('') + '</section>';
       }).join('');
@@ -181,20 +186,66 @@
       '<section id="sentOrders" class="sent-orders" aria-live="polite"></section>' +
       '<div class="menu">' + body + '</div>' +
       '<p class="warning" id="notice" role="status" hidden></p>' +
-      '<aside class="cartbar"><span id="sum">' + esc(cartSummary()) + '</span>' +
+      '<aside class="cartbar"><p id="cartHint" class="cart-hint" role="status" aria-live="polite" hidden></p>' +
       '<button class="switch-guest" type="button" data-act="clear">امسح السلة</button>' +
       '<button class="primary" type="button" data-act="send">إرسال الطلب للمطبخ</button></aside>');
     renderOrders();
+    mountCart();
+  }
+
+  // Floating cart button and sheet (assets/cart-ui.js). Prices here are estimates; the server prices the order.
+  function mountCart() {
+    if (!window.SkyownCartUI || !st) return;
+    SkyownCartUI.mount({
+      lines: function () {
+        return ((st && st.g.cart) || []).map(function (line) {
+          return { id: line.menu_item_id, name: line.name, price: line.price, qty: line.quantity };
+        });
+      },
+      sent: function () {
+        return SkyownCartLogic.sentTotal(((st && st.orders) || []).map(function (o) {
+          return { status: o.status, total: o.total_egp };
+        }));
+      },
+      // null until the first list of orders has loaded (or a send was just confirmed), so no wrong notice is shown.
+      sentCount: function () {
+        if (!st) return null;
+        if (!st.orders) return st.sentOnce ? 1 : null;
+        return Math.max(st.orders.length, st.sentOnce ? 1 : 0);
+      },
+      visible: function () { return !!st; },
+      anchor: function () { return document.querySelector('.cartbar'); },
+      step: function (id, delta) {
+        if (!st) return;
+        var cart = st.g.cart, line = null;
+        for (var i = 0; i < cart.length; i++) { if (cart[i].menu_item_id === id) line = cart[i]; }
+        if (!line) return;
+        var r = SkyownCartLogic.stepQty(line.quantity, delta, 20);
+        if (r.capped) { notice('أقصى كمية للصنف الواحد 20.'); return; }
+        if (r.remove) st.g.cart = cart.filter(function (l) { return l.menu_item_id !== id; });
+        else line.quantity = r.qty;
+        saveGuest(st.g);
+        notice('');
+        paintCart();
+      },
+      remove: function (id) {
+        if (!st) return;
+        st.g.cart = st.g.cart.filter(function (l) { return l.menu_item_id !== id; });
+        saveGuest(st.g);
+        notice('');
+        paintCart();
+      },
+      send: function (note) { sendOrder(note); }
+    });
   }
 
   function paintCart() {
-    var el = document.getElementById('sum');
-    if (el) el.textContent = cartSummary();
+    if (window.SkyownCartUI) SkyownCartUI.refresh();
   }
 
   function addToCart(id) {
     var item = findItem(id);
-    if (!item || !item.available) { notice('الصنف ده مش متاح دلوقتي.'); return; }
+    if (!item) { notice('الصنف ده مش متاح دلوقتي.'); return; }
     var cart = st.g.cart;
     var line = null;
     for (var i = 0; i < cart.length; i++) { if (cart[i].menu_item_id === id) line = cart[i]; }
@@ -215,32 +266,77 @@
   }
 
   function placeMessage(err) {
+    if (err.code === 'P0001') return UNAVAILABLE_MSG;
     if (err.status === 0) return 'مفيش اتصال بالإنترنت. السلة لسه موجودة، جرب تاني.';
     if (err.code === '22023') return 'في خطأ في السلة. امسحها وجرب تاني.';
+    if (err.code === '22001') return 'الملاحظة طويلة شوية. اختصرها وجرب تاني.';
     return 'حصلت مشكلة وطلبك متبعتش. جرب تاني.';
   }
 
-  function sendOrder() {
+  // note: the text the guest wrote in the confirmation step (may be empty).
+  // The note is sent only with the order; if the order fails, the cart UI keeps the note in its box.
+  function sendOrder(note) {
     if (busy) return;
+    var cleanNote = SkyownCartLogic.normalizeNote(note);
     var lines;
     try {
       lines = SD.buildOrderLines(st.g.cart);
     } catch (e) {
-      notice('في خطأ في السلة. امسحها وجرب تاني.');
+      failNow('في خطأ في السلة. امسحها وجرب تاني.');
       return;
     }
-    if (!lines.length) { notice('ضيف صنف للسلة الأول.'); return; }
+    if (!lines.length) {
+      failNow('ضيف صنف للسلة الأول.');
+      return;
+    }
     busy = true;
-    notice('جاري إرسال الطلب...');
+    notice('جاري التأكد من المنيو...');
     var qr = st.qr;
+    // Refresh the menu first, so an item that was switched off is removed from the cart before anything is sent.
+    // If the refresh itself fails, the order still goes; the server refuses unavailable items anyway.
+    loadMenu().then(function () { return dropUnavailableLines(); }, function () { return -1; }).then(function (removed) {
+      if (!st) { busy = false; return; }
+      if (removed > 0) {
+        busy = false;
+        drawCustomer();
+        failNow(UNAVAILABLE_MSG);
+        return;
+      }
+      try {
+        lines = SD.buildOrderLines(st.g.cart);
+      } catch (e) {
+        busy = false;
+        failNow('في خطأ في السلة. امسحها وجرب تاني.');
+        return;
+      }
+      if (!lines.length) {
+        busy = false;
+        failNow('ضيف صنف للسلة الأول.');
+        return;
+      }
+      notice('جاري إرسال الطلب...');
+      submitOrder(qr, lines, cleanNote);
+    });
+  }
+
+  function failNow(text) {
+    notice(text);
+    if (window.SkyownCartUI) SkyownCartUI.failed(text);
+  }
+
+  function submitOrder(qr, lines, cleanNote) {
     SD.rpcAnon('guest_place_order', {
       p_qr_token: qr,
       p_guest_id: st.g.guestId,
       p_items: lines,
-      p_guest_note: null
-    }).then(function () {
+      p_guest_note: cleanNote || null
+    }).then(function (orderId) {
       busy = false;
+      // The order is in. Clear the note and the sheet first, so nothing is left behind even if the page moved on.
+      if (window.SkyownCartUI) SkyownCartUI.sent();
       if (!st) return;
+      st.pendingOrderId = typeof orderId === 'string' ? orderId : null;
+      st.sentOnce = true;
       st.g.cart = [];
       saveGuest(st.g);
       drawCustomer();
@@ -248,27 +344,27 @@
       pollOrders();
     }, function (err) {
       busy = false;
+      var keep = cleanNote ? ' ملاحظتك لسه مكتوبة هنا.' : '';
+      // The same full text goes to the sheet and to the bottom notice, so the sheet does not get a shorter version.
+      var failText = placeMessage(err) + (err.code === '22001' ? '' : keep);
+      if (window.SkyownCartUI) SkyownCartUI.failed(failText);
       if (!st) return;
       if (err.code === '42501' || err.code === 'P0002') {
         endGuest(qr, 'الجلسة دي خلصت أو إنت مش على الطاولة دي. امسح كود الطاولة تاني عشان تبدأ طلب جديد.');
         return;
       }
       if (err.code === 'P0001') {
-        notice('صنف أو أكتر مش متاح دلوقتي. هنشيله من السلة.');
+        // The menu changed while the guest was ordering: refresh it and take the switched-off items out of the cart.
         loadMenu().then(function () {
-          st.g.cart = st.g.cart.filter(function (line) {
-            var item = findItem(line.menu_item_id);
-            return item && item.available;
-          });
-          saveGuest(st.g);
+          dropUnavailableLines();
           drawCustomer();
-          notice('صنف أو أكتر مش متاح دلوقتي واتشال من السلة. راجع طلبك وابعته تاني.');
+          notice(UNAVAILABLE_MSG);
         }, function () {
           notice('مش قادرين نحدّث المنيو دلوقتي.');
         });
         return;
       }
-      notice(placeMessage(err));
+      notice(failText);
     });
   }
 
@@ -278,15 +374,16 @@
     var orders = st.orders || [];
     var cards = orders.map(function (o) {
       var items = o.items || [];
-      return '<article class="sent-order"><header><div><b>الطالب: ' + esc(o.guest_name) + '</b><small>' + timeOf(o.placed_at) + '</small></div>' +
+      return '<article class="sent-order"><header><div><b>الطالب: ' + esc(GL.guestLabel(o)) + '</b><small>' + timeOf(o.placed_at) + '</small></div>' +
         '<span class="badge ' + badgeFor(o.status) + '">' + esc(ORDER_LABELS[o.status] || o.status) + '</span></header><ul>' +
         items.map(function (it) {
           return '<li><span>' + it.quantity + ' × ' + esc(it.name_ar) + '</span><b>' + esc(ITEM_LABELS[it.status] || it.status) + '</b></li>';
-        }).join('') + '</ul><footer><span>إجمالي الطلب</span><b>' + money(o.total_egp) + ' ج.م</b></footer></article>';
+        }).join('') + '</ul>' + (o.guest_note ? '<p class="sent-order-note">ملاحظتك: ' + esc(o.guest_note) + '</p>' : '') + '<footer><span>إجمالي الطلب</span><b>' + money(o.total_egp) + ' ج.م</b></footer></article>';
     }).join('');
     box.innerHTML = '<header class="sent-orders-head"><h2>طلبات الجلسة الحالية</h2><span>' + orders.length + ' طلب</span></header>' +
       (st.orderError ? '<p class="warning">مش قادرين نحدّث حالة الطلبات دلوقتي. هنحاول تاني.</p>' : '') +
       (cards ? '<div class="sent-orders-list">' + cards + '</div>' : '<p class="sent-orders-empty">لسه مفيش طلبات مرسلة في الجلسة دي.</p>');
+    if (window.SkyownCartUI) SkyownCartUI.refresh();
   }
 
   function pollOrders() {
@@ -297,6 +394,13 @@
       if (!st) return;
       st.orders = rows || [];
       st.orderError = false;
+      if (st.pendingOrderId) {
+        var confirmed = st.orders.filter(function (o) { return String(o.order_id) === String(st.pendingOrderId); })[0];
+        if (confirmed) {
+          st.pendingOrderId = null;
+          notice('الإجمالي المؤكد من السيرفر للطلب ده: ' + money(confirmed.total_egp) + ' ج.م.');
+        }
+      }
       renderOrders();
       later(pollOrders, 5000);
     }, function (err) {
@@ -458,9 +562,8 @@
   }
 
   function orderHtml(o) {
-    var guest = one(o.guests) || {};
     var items = o.order_items || [];
-    return '<div class="order"><h3>' + esc(guest.display_name || 'ضيف') + ' <small>· ' + timeOf(o.placed_at) + '</small>' +
+    return '<div class="order"><h3>' + esc(GL.guestLabel(o)) + ' <small>· ' + timeOf(o.placed_at) + '</small>' +
       '<span class="badge ' + badgeFor(o.status) + '">' + esc(ORDER_LABELS[o.status] || o.status) + '</span></h3>' +
       (o.guest_note ? '<p class="muted">ملاحظة: ' + esc(o.guest_note) + '</p>' : '') +
       '<ul>' + items.map(function (it) {
@@ -517,7 +620,7 @@
     if (!el || el === root) return;
     var act = el.getAttribute('data-act');
     if (act === 'add' && st) addToCart(el.getAttribute('data-id'));
-    else if (act === 'send' && st) sendOrder();
+    else if (act === 'send' && st) { if (window.SkyownCartUI) SkyownCartUI.startSend(); else sendOrder(''); }
     else if (act === 'clear' && st) { st.g.cart = []; saveGuest(st.g); notice(''); paintCart(); }
     else if (act === 'leave' && st) { var qr = st.qr; clearGuest(); joinScreen(qr, ''); }
     else if (act === 'advance') advanceItem(el.getAttribute('data-order'), el.getAttribute('data-item'), el.getAttribute('data-next'));

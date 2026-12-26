@@ -6,10 +6,23 @@
 <meta name="theme-color" content="#293a32">
 <title>شاشة الإدارة — SKYOWN</title>
 <link rel="icon" href="assets/brand.png">
-<link rel="stylesheet" href="assets/style.css?v=8">
+<link rel="stylesheet" href="assets/style.css?v=9">
+<link rel="stylesheet" href="assets/nav.css?v=3">
 </head>
-<body>
+<body class="manager-page">
+<nav class="staff-nav" aria-label="الشاشات">
+<a href="waiter.html">شاشة الويتر</a>
+<a href="kitchen.html">شاشة المطبخ</a>
+<a href="manager-tables.html">الطاولات وكود الـ QR</a>
+<a href="menu-admin.html">إدارة المنيو</a>
+<a href="staff-admin.html">المستخدمين والصلاحيات</a>
+<a href="table-qr-print.html">طباعة كروت الـ QR</a>
+<a href="index.html?from=manager">المنيو (للاطلاع)</a>
+</nav>
 <main class="app" id="managerRoot"></main>
-<script defer src="manager.js?v=7"></script>
+<script defer src="assets/supabase-config.js"></script>
+<script defer src="assets/supabase-client.js?v=3"></script>
+<script defer src="manager.js?v=9"></script>
+<script defer src="assets/manager-db.js?v=2"></script>
 </body>
 </html>

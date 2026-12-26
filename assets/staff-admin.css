@@ -1,0 +1,67 @@
+/* Staff and permissions screen (staff-admin.html). Mobile first, built for 390px wide screens. RTL.
+   Shared look (header, panels, buttons, badges) comes from style.css. */
+
+.staff-legend ul { margin: 0 0 10px; padding: 0 18px 0 0; display: grid; gap: 8px; font-size: 14px; line-height: 1.6; }
+.staff-legend li b { color: #2b4836; }
+
+.staff-add .howto { display: grid; gap: 6px; margin: 0 0 14px; padding: 12px; border-radius: 10px; background: #f2f5f1; font-size: 14px; line-height: 1.7; }
+.howto p { margin: 0; }
+.staff-form { gap: 10px; }
+.staff-form label,
+.role-form label { display: grid; gap: 6px; font-weight: 600; }
+.staff-form input,
+.staff-form select,
+.role-form select { min-height: 44px; font-size: 16px; border: 1px solid #c9cfc7; border-radius: 8px; padding: 8px 10px; background: #fff; font-family: inherit; }
+.staff-form [data-add-submit] { min-height: 44px; }
+
+.field-error { margin: -4px 0 0; color: #893e3c; font-size: 14px; }
+.field-error[hidden] { display: none; }
+
+.row-status { margin: 4px 0 0; min-height: 0; font-size: 14px; color: #55605a; }
+.row-status:empty { display: none; }
+.row-status.is-ok { color: #2e6b3f; font-weight: 700; }
+.row-status.is-err { color: #893e3c; font-weight: 700; }
+
+.staff-list .panel-head { flex-wrap: wrap; gap: 8px; }
+.staff-row { border: 1px solid #e3e7e2; border-radius: 10px; padding: 12px; display: grid; gap: 10px; background: #fff; margin-bottom: 10px; }
+.staff-row.is-off { background: #f7f5f4; border-color: #e0dad8; }
+.staff-info { display: grid; gap: 4px; }
+.staff-info b { font-size: 16px; }
+.staff-info small { color: #55605a; font-size: 13px; overflow-wrap: anywhere; }
+.staff-info .badge { justify-self: start; }
+.staff-info .badge.is-off { background: #ece3e1; color: #7a3b39; }
+.staff-info .badge.is-on { background: #dff2e6; color: #28603e; }
+.staff-row > .muted { margin: 0; }
+
+.role-form { display: grid; grid-template-columns: 1fr; gap: 8px; }
+.role-form button,
+.staff-actions button,
+.staff-list .switch-guest { min-height: 44px; border-radius: 8px; font: inherit; font-weight: 700; cursor: pointer; border: 1px solid #aab3ab; background: #fff; color: #293a32; padding: 8px 12px; }
+.role-form .primary { background: #293a32; color: #fff; border-color: #293a32; }
+.role-form button:disabled,
+.role-form select:disabled,
+.staff-actions button:disabled,
+.staff-form button:disabled { opacity: .6; cursor: wait; }
+.staff-actions { display: grid; grid-template-columns: 1fr; gap: 8px; }
+.danger-button { background: #893e3c !important; color: #fff !important; border-color: #893e3c !important; }
+
+/* Confirmation dialog for switching an account off (not a browser alert) */
+.dialog-back {
+  position: fixed; inset: 0; background: rgba(20, 28, 24, .55);
+  display: flex; align-items: flex-end; justify-content: center; z-index: 50; padding: 12px;
+}
+.dialog {
+  background: #fff; border-radius: 14px; padding: 18px; width: 100%; max-width: 420px;
+  display: grid; gap: 10px; box-shadow: 0 10px 30px rgba(0, 0, 0, .25);
+}
+.dialog h2 { margin: 0; font-size: 20px; }
+.dialog p { margin: 0; line-height: 1.7; }
+.dialog-actions { display: grid; grid-template-columns: 1fr; gap: 8px; margin-top: 6px; }
+.dialog-actions button { min-height: 44px; border-radius: 8px; font: inherit; font-weight: 700; cursor: pointer; border: 1px solid #aab3ab; background: #fff; color: #293a32; padding: 8px 12px; }
+
+@media (min-width: 560px) {
+  .role-form { grid-template-columns: 1fr auto; align-items: end; }
+  .staff-actions { grid-template-columns: 1fr; }
+  .dialog-actions { grid-template-columns: 1fr 1fr; }
+  .dialog-back { align-items: center; }
+}
